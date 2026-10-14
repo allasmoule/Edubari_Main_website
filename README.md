@@ -6,12 +6,20 @@ Next.js 16 (App Router) + PostgreSQL. Public website, admin panel, School ERP su
 ## Local development
 
 ```bash
-cp .env.example .env        # fill in PG* (or DATABASE_URL), ADMIN_SESSION_SECRET, ...
+cp .env.example .env        # fill in ADMIN_SESSION_SECRET, email, payment keys ...
 npm install
-npm run db:migrate          # create / update the schema
-SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='a long password' npm run db:seed
+npm run db:dev              # local PostgreSQL (PGlite), data in .pgdata/ — keep this terminal open
+npm run db:migrate          # in a second terminal: create / update the schema
+npm run db:seed             # default plans, AI packages, blog posts
+npm run admin:reset -- --email you@example.com   # local admin (asks for a password)
 npm run dev
 ```
+
+`npm run db:dev` needs these in `.env.development.local` (local only — not read in production):
+`PGHOST=127.0.0.1`, `PGPORT=54320`, `PGUSER=postgres`, `PGPASSWORD=postgres`, `PGDATABASE=postgres`,
+`PGSSLMODE=disable`, `DB_POOL_MAX=4`. With a normal PostgreSQL install, point the `PG*` values at it instead.
+
+If the admin login says "Database unavailable", the database is not running or the `PG*` settings are wrong.
 
 ## Database
 

@@ -2,10 +2,17 @@ const fs = require("fs");
 const path = require("path");
 
 /**
- * Load ./.env for command-line scripts (Next.js does this itself for the app).
+ * Load env files for command-line scripts the way `next dev` does for the app:
+ * .env.development.local (local-only overrides, skipped in production), then .env.
  * Variables already set in the environment win, so Docker / CI values are never overridden.
  */
-function loadEnv(file = path.join(process.cwd(), ".env")) {
+function loadEnv() {
+  const files = [".env"];
+  if (process.env.NODE_ENV !== "production") files.unshift(".env.development.local");
+  for (const name of files) loadEnvFile(path.join(process.cwd(), name));
+}
+
+function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);

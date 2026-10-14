@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { queryOne, execute } from "@/lib/db";
+import { queryOne, execute, isConnectionError } from "@/lib/db";
 import {
   SESSION_COOKIE,
   clearLoginFailures,
@@ -67,7 +67,14 @@ export async function POST(request) {
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error) {
-    console.error("Auth API Error:", error?.message || error);
+    console.error("Auth API Error:", error?.code || "", error?.message || error);
+    if (isConnectionError(error)) {
+      // Say what is wrong (the server cannot reach its database) without exposing connection details
+      return NextResponse.json(
+        { error: "ডাটাবেসের সাথে সংযোগ হচ্ছে না — সার্ভারের ডাটাবেস চালু আছে কিনা দেখুন (Database unavailable)" },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

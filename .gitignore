@@ -43,3 +43,6 @@ next-env.d.ts
 
 # database backups (npm run db:backup)
 /backups/
+
+# local development database (npm run db:dev)
+/.pgdata/

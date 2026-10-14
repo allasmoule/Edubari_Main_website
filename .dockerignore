@@ -8,3 +8,5 @@ node_modules
 README.md
 backups
 legacy
+.pgdata
+.env*.local
