@@ -199,9 +199,9 @@ export default function AdminDashboardPage() {
           <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200/60 flex items-start gap-3">
             <FiCheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-xs font-bold text-emerald-900">Connected to MySQL DB</h4>
+              <h4 className="text-xs font-bold text-emerald-900">Connected to PostgreSQL</h4>
               <p className="text-xs text-emerald-700/80 font-medium mt-1">
-                All platform data is fetched directly from your relational MySQL / MariaDB tables.
+                All platform data is fetched directly from your PostgreSQL database.
               </p>
             </div>
           </div>

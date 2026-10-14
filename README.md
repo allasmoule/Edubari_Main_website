@@ -27,7 +27,7 @@ If the admin login says "Database unavailable", the database is not running or t
 |---|---|
 | `npm run db:migrate` | Applies pending `migrations/NNNN_name.sql` files (each in its own transaction, under a lock). Runs automatically when the Docker container starts. |
 | `npm run db:status` | Lists applied / pending migrations. |
-| `npm run db:seed` | Default plans, AI packages, sample blog posts, and the first admin (from `SEED_ADMIN_*`). Never overwrites existing rows. |
+| `npm run db:seed` | Plans shown on the site (`lib/default-plans.json`), AI packages, sample blog posts — added when missing, never overwritten. Creates the main admin / sets its password from `SEED_ADMIN_EMAIL` + `SEED_ADMIN_PASSWORD`, and clears login lockouts. Runs automatically on every container start. |
 | `npm run db:backup` | `pg_dump` to `backups/` (needs the PostgreSQL client tools). |
 | `npm run admin:reset -- --email you@example.com` | Create an admin or set a new password (prompted, or `ADMIN_NEW_PASSWORD`). |
 | `npm run admin:unlock` | Clear the failed-login rate limit. |

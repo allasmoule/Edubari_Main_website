@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * Default content for a NEW (empty) PostgreSQL database: plans, AI packages, sample blog posts
- * and the first admin account.
+ * Default content + the main admin account. Runs on every container start (after migrations)
+ * and can be run by hand: npm run db:seed
  *
- *   SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='a long password' npm run db:seed
- *
- * Safe to run again: rows that already exist are left exactly as they are (ON CONFLICT DO
- * NOTHING), so it never overwrites prices, posts or an admin password changed in the panel.
- * There is no default admin password — the admin is only created when both variables are set.
- * Run `npm run db:migrate` first.
+ *   - plans (the ones the website shows), AI packages, sample blog posts: inserted when missing,
+ *     never overwritten, so prices or posts edited in the admin panel stay as they are
+ *   - admin: SEED_ADMIN_EMAIL (default botbari@edubari.bd) with SEED_ADMIN_PASSWORD from .env.
+ *     Created if missing; if it exists its password is set to SEED_ADMIN_PASSWORD, so changing
+ *     that value in .env and restarting is how the main admin password is changed.
+ *     Without SEED_ADMIN_PASSWORD no admin is created or changed.
+ *   - failed-login lockouts are cleared, so a fresh deploy always allows signing in
  */
 const crypto = require("crypto");
 const { Client } = require("pg");
@@ -20,106 +21,30 @@ function hashPassword(password) {
   return `scrypt$${salt.toString("base64")}$${hash.toString("base64")}`;
 }
 
-const plans = [
-  // Single Teacher SaaS Plans
-  [
-    "f0000000-0000-0000-0000-000000000001",
-    "EDUBARI Free",
-    "single_teacher",
-    365,
-    20,
-    1,
-    0.00,
-    JSON.stringify(["Limited Personal Website", "Personal Profile", "Limited Student Management", "1 Batch Management", "Basic Class & Exam System", "Basic Attendance", "Basic Payment Tracking", "Limited Online Class", "Limited AI Presentation Maker", "Powered by EDUBARI Branding", "2 AI Credits / Month"]),
-    "free", 1, 2, true, true, 1,
-    JSON.stringify({ personal_website: true, online_class: true, recorded_class: false, ai_presentation: true, ai_presentation_limited: true, guardian_portal: false, advanced_analytics: false, multi_teacher: false, salary_management: false, custom_branding: false, course_management: false, student_performance: false, assignment_system: false, payment_tracking: true })
-  ],
-  [
-    "f0000000-0000-0000-0000-000000000002",
-    "EDUBARI Starter",
-    "single_teacher",
-    30,
-    100,
-    1,
-    250.00,
-    JSON.stringify(["Personal Digital Academy", "Personal Website & Profile", "Student & Batch Management", "Monthly Payment & Due Tracking", "Online & Recorded Class", "Exam, Result & Assignment", "Auto Attendance", "AI Presentation Maker", "Student Performance Tracking", "Course Management", "10 AI Credits / Month"]),
-    "starter", 5, 10, false, true, 2,
-    JSON.stringify({ personal_website: true, online_class: true, recorded_class: true, ai_presentation: true, ai_presentation_limited: false, guardian_portal: false, advanced_analytics: false, multi_teacher: false, salary_management: false, custom_branding: false, course_management: true, student_performance: true, assignment_system: true, payment_tracking: true })
-  ],
-  [
-    "f0000000-0000-0000-0000-000000000003",
-    "EDUBARI Professional",
-    "single_teacher",
-    30,
-    300,
-    1,
-    350.00,
-    JSON.stringify(["Starter Plan-এর সকল সুবিধা", "অধিক Student & Batch", "Advanced Student Analytics", "Guardian Portal", "Smart Payment Tracking", "Advanced AI Tools", "Personal Branded Platform", "Online + Offline Class", "Advanced Reports & Analytics", "Priority Support", "15 AI Credits / Month"]),
-    "professional", 15, 15, false, true, 3,
-    JSON.stringify({ personal_website: true, online_class: true, recorded_class: true, ai_presentation: true, ai_presentation_limited: false, guardian_portal: true, advanced_analytics: true, multi_teacher: false, salary_management: false, custom_branding: false, course_management: true, student_performance: true, assignment_system: true, payment_tracking: true, payment_tracking_advanced: true })
-  ],
-  [
-    "f0000000-0000-0000-0000-000000000004",
-    "EDUBARI Business",
-    "single_teacher",
-    30,
-    500,
-    10,
-    550.00,
-    JSON.stringify(["Multiple Teacher Management", "Student & Batch Management", "Batch-wise Payment System", "Teacher Activity Tracking", "Student Performance Tracking", "Guardian Portal & Notification", "Teacher Salary Management", "Online + Offline Class", "Exam, Assignment & Result", "AI Presentation Maker", "Branded Website & Platform", "Advanced Analytics", "30 AI Credits / Month"]),
-    "business", 30, 30, false, true, 4,
-    JSON.stringify({ personal_website: true, online_class: true, recorded_class: true, ai_presentation: true, ai_presentation_limited: false, guardian_portal: true, advanced_analytics: true, multi_teacher: true, salary_management: true, custom_branding: false, course_management: true, student_performance: true, assignment_system: true, payment_tracking: true, payment_tracking_advanced: true })
-  ],
-  [
-    "f0000000-0000-0000-0000-000000000005",
-    "EDUBARI Enterprise",
-    "single_teacher",
-    30,
-    2000,
-    50,
-    700.00,
-    JSON.stringify(["Complete Institution Management", "Multiple Teacher & Student Management", "Department & Campus Management", "Teacher Class Tracking", "Auto Attendance System", "Student Performance Analytics", "Guardian Monitoring", "Payment & Salary Management", "AI-Powered Education Tools", "Custom Website & App", "Central Digital Dashboard", "Upazila & District Level Monitoring", "Advanced Analytics & Reports", "Dedicated Support", "Custom Development & Integration", "50 AI Credits / Month"]),
-    "enterprise", 999, 50, false, true, 5,
-    JSON.stringify({ personal_website: true, online_class: true, recorded_class: true, ai_presentation: true, ai_presentation_limited: false, guardian_portal: true, advanced_analytics: true, multi_teacher: true, salary_management: true, custom_branding: true, course_management: true, student_performance: true, assignment_system: true, payment_tracking: true, payment_tracking_advanced: true, custom_development: true })
-  ],
-  // School ERP Plans
-  [
-    "e0000000-0000-0000-0000-000000000001",
-    "ERP Basic School",
-    "school_erp",
-    365,
-    300,
-    10,
-    2000.00,
-    JSON.stringify(["School ERP API Connection", "Up to 300 Students", "10 Teachers", "Basic Attendance & Exam", "Student Payment Tracking", "Guardian SMS Alerts", "20 AI Credits / Month"]),
-    "starter", 20, 20, true, true, 10,
-    JSON.stringify({ multi_teacher: true, guardian_portal: true, salary_management: false, advanced_analytics: false, ai_presentation: true, custom_branding: false, erp_api_access: true })
-  ],
-  [
-    "e0000000-0000-0000-0000-000000000002",
-    "ERP Standard School",
-    "school_erp",
-    365,
-    1000,
-    30,
-    4500.00,
-    JSON.stringify(["School ERP API Connection", "Up to 1000 Students", "30 Teachers", "Full Attendance & Exam System", "Advanced Payment Management", "Teacher Salary System", "Guardian Portal", "Advanced Analytics", "50 AI Credits / Month"]),
-    "professional", 50, 50, false, true, 11,
-    JSON.stringify({ multi_teacher: true, guardian_portal: true, salary_management: true, advanced_analytics: true, ai_presentation: true, custom_branding: false, erp_api_access: true })
-  ],
-  [
-    "e0000000-0000-0000-0000-000000000003",
-    "ERP Enterprise School",
-    "school_erp",
-    365,
-    5000,
-    100,
-    8000.00,
-    JSON.stringify(["School ERP API Connection", "Up to 5000 Students", "100 Teachers", "Multi-Campus Management", "Department Management", "Full Salary & HR System", "District Level Monitoring", "Custom Branding & Domain", "Priority Support", "100 AI Credits / Month"]),
-    "enterprise", 999, 100, false, true, 12,
-    JSON.stringify({ multi_teacher: true, guardian_portal: true, salary_management: true, advanced_analytics: true, ai_presentation: true, custom_branding: true, erp_api_access: true, multi_campus: true, custom_development: true })
-  ]
-];
+// The plans the website shows (same file app/api/plans uses), so orders for them can be approved
+const plans = require("../lib/default-plans.json").map((p) => [
+  p.id,
+  p.plan_name || p.name,
+  p.plan_type || "single_teacher",
+  p.duration_days ?? p.durationDays ?? 30,
+  p.max_students ?? p.maxStudents ?? 0,
+  p.max_instructors ?? p.maxInstructors ?? 0,
+  p.price ?? 0,
+  JSON.stringify(Array.isArray(p.features) ? p.features : []),
+  p.plan_tier || p.planTier || "free",
+  p.max_batches ?? p.maxBatches ?? 1,
+  p.monthly_ai_credits ?? p.monthlyAiCredits ?? 0,
+  p.show_branding ?? p.showBranding ?? true,
+  p.is_active ?? p.active ?? true,
+  p.sort_order ?? p.sortOrder ?? 0,
+  JSON.stringify(p.feature_gates || p.featureGates || {}),
+  p.old_price ?? p.oldPrice ?? null,
+  p.price_label || p.priceLabel || null,
+  p.duration || null,
+  p.description || null,
+  Boolean(p.popular),
+  p.badge || null,
+]);
 
 const aiPacks = [
   ["b0000000-0000-0000-0000-000000000001", "Starter Pack", 5, 99.00, 30, true, false, "BDT"],
@@ -325,14 +250,13 @@ async function seed() {
   try {
     await db.query("BEGIN");
 
-    // Plans: [id, plan_name, plan_type, duration_days, max_students, max_instructors, price, features,
-    //         plan_tier, max_batches, monthly_ai_credits, show_branding, is_active, sort_order, feature_gates]
     let added = 0;
     for (const p of plans) {
       const r = await db.query(
         `INSERT INTO plans (id, plan_name, plan_type, duration_days, max_students, max_instructors, price, features,
-                            plan_tier, max_batches, monthly_ai_credits, show_branding, is_active, sort_order, feature_gates)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                            plan_tier, max_batches, monthly_ai_credits, show_branding, is_active, sort_order, feature_gates,
+                            old_price, price_label, duration, description, popular, badge)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          ON CONFLICT (id) DO NOTHING`,
         p
       );
@@ -362,18 +286,24 @@ async function seed() {
     }
     console.log(`Blog posts: ${added} added, ${sampleBlogPosts.length - added} already present`);
 
-    const email = String(process.env.SEED_ADMIN_EMAIL || "").trim().toLowerCase();
+    const email = String(process.env.SEED_ADMIN_EMAIL || "botbari@edubari.bd").trim().toLowerCase();
     const password = String(process.env.SEED_ADMIN_PASSWORD || "");
-    if (email && password) {
-      if (password.length < 12) throw new Error("SEED_ADMIN_PASSWORD must be at least 12 characters");
+    if (!password) {
+      console.log(`Admin: SEED_ADMIN_PASSWORD is not set in .env — admin ${email} was not created or changed`);
+    } else if (password.length < 8) {
+      console.log("Admin: SEED_ADMIN_PASSWORD must be at least 8 characters — admin not changed");
+    } else {
       const r = await db.query(
-        `INSERT INTO users (id, name, email, password, role) VALUES ($1, $2, $3, $4, 'admin') ON CONFLICT DO NOTHING`,
+        `INSERT INTO users (id, name, email, password, role) VALUES ($1, $2, $3, $4, 'admin')
+         ON CONFLICT ((LOWER(email))) DO UPDATE SET password = EXCLUDED.password, role = 'admin'
+         RETURNING (xmax = 0) AS created`,
         [crypto.randomUUID(), "Edubari Admin", email, hashPassword(password)]
       );
-      console.log(r.rowCount ? `Admin created: ${email}` : `Admin ${email} already exists (password not changed)`);
-    } else {
-      console.log("Admin: skipped (set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create one, or use `npm run admin:reset`)");
+      console.log(r.rows[0].created ? `Admin created: ${email}` : `Admin ${email}: password set from SEED_ADMIN_PASSWORD`);
     }
+
+    const unlocked = await db.query("DELETE FROM admin_login_attempts");
+    if (unlocked.rowCount) console.log(`Login lockouts cleared: ${unlocked.rowCount}`);
 
     await db.query("COMMIT");
   } catch (error) {

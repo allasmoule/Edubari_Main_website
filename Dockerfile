@@ -39,6 +39,7 @@ COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 # Database tooling: schema migrations run on every start, plus seed / admin / import scripts
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/migrations ./migrations
+COPY --from=builder --chown=nextjs:nodejs /app/lib/default-plans.json ./lib/default-plans.json
 
 USER nextjs
 
@@ -47,6 +48,10 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-# Apply pending migrations first (safe to run on every start; a lock stops two containers racing),
-# then start the app. If a migration fails the container stops instead of serving a half-updated schema.
-CMD ["sh", "-c", "node scripts/db-migrate.js && exec node server.js"]
+# On every start:
+#   1. apply pending migrations (a lock stops two containers racing; if one fails the container
+#      stops instead of serving a half-updated schema)
+#   2. seed default plans / AI packages / blog posts and the main admin from SEED_ADMIN_* (never
+#      overwrites edited content; a seed problem is logged but does not keep the site down)
+#   3. start the app
+CMD ["sh", "-c", "node scripts/db-migrate.js && (node scripts/db-seed.js || echo 'Seed failed, starting anyway') && exec node server.js"]
