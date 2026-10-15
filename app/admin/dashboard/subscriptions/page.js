@@ -23,6 +23,11 @@ import {
   FiPlus,
   FiCopy,
 } from "react-icons/fi";
+import {
+  getDivisions,
+  getDistricts,
+  getUpazilas,
+} from "@/lib/data/bangladesh-geo";
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -129,7 +134,21 @@ export default function AdminSubscriptionsPage() {
     client_type: "school_erp",
     plan_id: "",
     status: "active",
+    division: "",
+    district: "",
+    upazila: "",
+    address: "",
   });
+
+  const divisionsList = useMemo(() => getDivisions(), []);
+  const modalDistricts = useMemo(
+    () => (newSchoolForm.division ? getDistricts(newSchoolForm.division) : []),
+    [newSchoolForm.division]
+  );
+  const modalUpazilas = useMemo(
+    () => (newSchoolForm.district ? getUpazilas(newSchoolForm.district) : []),
+    [newSchoolForm.district]
+  );
 
   const fetchPlans = useCallback(async () => {
     try {
@@ -259,6 +278,10 @@ export default function AdminSubscriptionsPage() {
         client_type: "school_erp",
         plan_id: "",
         status: "active",
+        division: "",
+        district: "",
+        upazila: "",
+        address: "",
       });
 
       fetchSubscriptions();
@@ -1213,6 +1236,88 @@ export default function AdminSubscriptionsPage() {
                     onChange={(e) => setNewSchoolForm({ ...newSchoolForm, domain: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary"
                   />
+                </div>
+
+                {/* Bangladesh Geo Location */}
+                <div className="p-3 rounded-xl bg-dark/[0.02] border border-dark/10 space-y-2.5">
+                  <p className="text-[11px] font-bold text-dark flex items-center gap-1">
+                    <FiMapPin className="w-3 h-3 text-tertiary" />
+                    অবস্থান (Bangladesh Geo Location)
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-dark/60 mb-0.5">বিভাগ</label>
+                      <select
+                        value={newSchoolForm.division}
+                        onChange={(e) =>
+                          setNewSchoolForm({
+                            ...newSchoolForm,
+                            division: e.target.value,
+                            district: "",
+                            upazila: "",
+                          })
+                        }
+                        className="w-full px-2 py-1.5 rounded-lg border border-dark/15 text-xs text-dark bg-white outline-none focus:border-tertiary"
+                      >
+                        <option value="">বিভাগ</option>
+                        {divisionsList.map((d) => (
+                          <option key={d.id} value={d.name}>
+                            {d.bn_name} ({d.name})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-dark/60 mb-0.5">জেলা</label>
+                      <select
+                        value={newSchoolForm.district}
+                        onChange={(e) =>
+                          setNewSchoolForm({
+                            ...newSchoolForm,
+                            district: e.target.value,
+                            upazila: "",
+                          })
+                        }
+                        disabled={!newSchoolForm.division}
+                        className={`w-full px-2 py-1.5 rounded-lg border border-dark/15 text-xs text-dark bg-white outline-none focus:border-tertiary ${
+                          !newSchoolForm.division ? "opacity-50 cursor-not-allowed" : ""
+                        }`}
+                      >
+                        <option value="">
+                          {newSchoolForm.division ? "জেলা" : "-"}
+                        </option>
+                        {modalDistricts.map((dst) => (
+                          <option key={dst.id} value={dst.name}>
+                            {dst.bn_name} ({dst.name})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-dark/60 mb-0.5">উপজেলা</label>
+                      <select
+                        value={newSchoolForm.upazila}
+                        onChange={(e) =>
+                          setNewSchoolForm({ ...newSchoolForm, upazila: e.target.value })
+                        }
+                        disabled={!newSchoolForm.district}
+                        className={`w-full px-2 py-1.5 rounded-lg border border-dark/15 text-xs text-dark bg-white outline-none focus:border-tertiary ${
+                          !newSchoolForm.district ? "opacity-50 cursor-not-allowed" : ""
+                        }`}
+                      >
+                        <option value="">
+                          {newSchoolForm.district ? "উপজেলা" : "-"}
+                        </option>
+                        {modalUpazilas.map((u) => (
+                          <option key={u.name} value={u.name}>
+                            {u.bn_name} ({u.name})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

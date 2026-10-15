@@ -20,9 +20,16 @@ import {
   FiUserPlus,
   FiLayers,
   FiServer,
+  FiActivity,
 } from "react-icons/fi";
 const navItems = [
   { path: "/admin/dashboard", label: "Dashboard", icon: FiGrid, end: true },
+  {
+    path: "/admin/dashboard/live-subscriptions",
+    label: "Live Subscriptions",
+    icon: FiActivity,
+    isLive: true,
+  },
   { path: "/admin/dashboard/billing", label: "Single Teacher Subscriptions", icon: FiLayers },
   { path: "/admin/dashboard/plans", label: "Plans", icon: FiCreditCard },
   {
@@ -197,19 +204,39 @@ const Sidebar = ({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) => {
                 {isActive && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-linear-to-b from-tertiary to-[#8B5CF6] rounded-r-full" />
                 )}
-                <item.icon
-                  className={`w-[18px] h-[18px] shrink-0 transition-colors duration-200 ${
-                    isActive
-                      ? "text-tertiary"
-                      : "text-dark/40 group-hover:text-dark/60"
-                  }`}
-                />
-                {isExpanded && <span>{item.label}</span>}
+                <div className="relative shrink-0">
+                  <item.icon
+                    className={`w-[18px] h-[18px] transition-colors duration-200 ${
+                      isActive
+                        ? "text-tertiary"
+                        : "text-dark/40 group-hover:text-dark/60"
+                    }`}
+                  />
+                  {item.isLive && (
+                    <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                  )}
+                </div>
+                {isExpanded && (
+                  <span className="flex items-center justify-between flex-1 gap-2">
+                    <span className="truncate">{item.label}</span>
+                    {item.isLive && (
+                      <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                        Live
+                      </span>
+                    )}
+                  </span>
+                )}
 
                 {/* Tooltip for collapsed state */}
                 {!isExpanded && !isMobile && (
-                  <span className="absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-dark text-white text-xs font-medium whitespace-nowrap opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 shadow-lg z-[100] pointer-events-none">
+                  <span className="absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-dark text-white text-xs font-medium whitespace-nowrap opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 shadow-lg z-[100] pointer-events-none flex items-center gap-1.5">
                     {item.label}
+                    {item.isLive && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    )}
                     <span className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-dark rotate-45 rounded-[1px]" />
                   </span>
                 )}

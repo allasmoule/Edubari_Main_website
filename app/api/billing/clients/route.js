@@ -44,7 +44,7 @@ export async function POST(request) {
 
   try {
     const body = await request.json();
-    const { client_name, domain, status, phone, plan_id, logo_url, client_type } = body;
+    const { client_name, domain, status, phone, plan_id, logo_url, client_type, division, district, upazila, address } = body;
 
     if (!client_name || !domain || !status || !plan_id) {
       return NextResponse.json({ error: "Client name, domain, status, and plan are required" }, { status: 400 });
@@ -70,9 +70,23 @@ export async function POST(request) {
     const createdClient = await withTransaction(async (tx) => {
       const clientId = crypto.randomUUID();
       const client = await tx.queryOne(
-        `INSERT INTO clients (id, client_name, domain, phone, logo_url, status, client_type, erp_api_token, erp_secret)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-        [clientId, client_name, cleanedDomain, phone || null, logo_url || null, status || "active", resolvedType, erpToken, erpSecret]
+        `INSERT INTO clients (id, client_name, domain, phone, logo_url, status, client_type, erp_api_token, erp_secret, division, district, upazila, address)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+        [
+          clientId,
+          client_name,
+          cleanedDomain,
+          phone || null,
+          logo_url || null,
+          status || "active",
+          resolvedType,
+          erpToken,
+          erpSecret,
+          division || null,
+          district || null,
+          upazila || null,
+          address || null,
+        ]
       );
 
       const start = new Date();
