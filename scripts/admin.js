@@ -42,7 +42,7 @@ async function reset(db) {
   const email = String(arg("email") || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Pass a valid --email");
   const password = process.env.ADMIN_NEW_PASSWORD || (await askHidden(`New password for ${email}: `));
-  if (String(password).length < 12) throw new Error("Password must be at least 12 characters");
+  if (String(password).length < 8) throw new Error("Password must be at least 8 characters");
 
   const existing = await db.query("SELECT id FROM users WHERE LOWER(email) = $1", [email]);
   if (existing.rowCount) {

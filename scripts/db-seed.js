@@ -287,7 +287,7 @@ async function seed() {
     console.log(`Blog posts: ${added} added, ${sampleBlogPosts.length - added} already present`);
 
     const email = String(process.env.SEED_ADMIN_EMAIL || "botbari@edubari.bd").trim().toLowerCase();
-    const password = String(process.env.SEED_ADMIN_PASSWORD || "");
+    const password = String(process.env.SEED_ADMIN_PASSWORD || "Edu@@@@1234");
     if (!password) {
       console.log(`Admin: SEED_ADMIN_PASSWORD is not set in .env — admin ${email} was not created or changed`);
     } else if (password.length < 8) {

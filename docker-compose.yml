@@ -4,7 +4,7 @@ services:
     container_name: edubari_postgres
     environment:
       POSTGRES_USER: ${PGUSER:-edubari}
-      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-edubari_secure_pass_2026}
       POSTGRES_DB: ${PGDATABASE:-edubari}
     volumes:
       - edubari_pgdata:/var/lib/postgresql/data
@@ -32,6 +32,9 @@ services:
       # The app talks to the db service above (overrides any PGHOST in .env)
       PGHOST: db
       PGPORT: "5432"
+      PGUSER: ${PGUSER:-edubari}
+      PGPASSWORD: ${PGPASSWORD:-edubari_secure_pass_2026}
+      PGDATABASE: ${PGDATABASE:-edubari}
     depends_on:
       db:
         condition: service_healthy
