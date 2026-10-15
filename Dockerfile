@@ -40,6 +40,10 @@ COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/migrations ./migrations
 COPY --from=builder --chown=nextjs:nodejs /app/lib/default-plans.json ./lib/default-plans.json
+# Manual seed / fix scripts (run with: docker exec <container> node fix_missing_tables.js)
+COPY --from=builder --chown=nextjs:nodejs /app/seed.js ./seed.js
+COPY --from=builder --chown=nextjs:nodejs /app/fix_missing_tables.js ./fix_missing_tables.js
+COPY --from=builder --chown=nextjs:nodejs /app/schema_mysql.sql ./schema_mysql.sql
 
 USER nextjs
 
