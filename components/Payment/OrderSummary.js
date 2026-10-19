@@ -3,7 +3,7 @@
 import React from "react";
 import { FiShield, FiRefreshCw, FiCheck } from "react-icons/fi";
 
-const OrderSummary = ({ selectedPlan }) => {
+const OrderSummary = ({ selectedPlan, billingCycle = "monthly" }) => {
     if (!selectedPlan) {
         return (
             <div className="rounded-[24px] border border-white/30 bg-white/50 backdrop-blur-sm p-6 sm:p-8 text-center">
@@ -20,12 +20,19 @@ const OrderSummary = ({ selectedPlan }) => {
         );
     }
 
-    const price = Number(selectedPlan.price || 0);
-    const oldPriceRaw = selectedPlan.oldPrice || selectedPlan.old_price;
+    const isYearly = billingCycle === "yearly";
+    const price = isYearly
+        ? (selectedPlan.yearlyPrice !== undefined && selectedPlan.yearlyPrice !== null ? Number(selectedPlan.yearlyPrice) : (selectedPlan.yearly_price !== undefined && selectedPlan.yearly_price !== null ? Number(selectedPlan.yearly_price) : Number(selectedPlan.price || 0) * 12))
+        : Number(selectedPlan.price || 0);
+
+    const oldPriceRaw = isYearly
+        ? (selectedPlan.yearlyOldPrice !== undefined && selectedPlan.yearlyOldPrice !== null ? selectedPlan.yearlyOldPrice : (selectedPlan.yearly_old_price !== undefined && selectedPlan.yearly_old_price !== null ? selectedPlan.yearly_old_price : null))
+        : (selectedPlan.oldPrice || selectedPlan.old_price);
+
     const originalPrice = oldPriceRaw
         ? (typeof oldPriceRaw === "string" ? parseInt(oldPriceRaw.replace(/[৳,]/g, "")) : Number(oldPriceRaw))
-        : price;
-    const discount = originalPrice - price;
+        : (isYearly && (selectedPlan.oldPrice || selectedPlan.old_price) ? Number(selectedPlan.oldPrice || selectedPlan.old_price) * 12 : price);
+    const discount = originalPrice > price ? originalPrice - price : 0;
 
     return (
         <div className="rounded-[24px] border border-white/30 bg-white/60 backdrop-blur-sm overflow-hidden shadow-lg shadow-dark/5">
@@ -44,13 +51,20 @@ const OrderSummary = ({ selectedPlan }) => {
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                     <div>
                         <p className="text-sm font-bold text-slate-900">{selectedPlan.name} Plan</p>
-                        <p className="text-xs text-slate-500 mt-0.5">{selectedPlan.duration} {selectedPlan.duration_days ? `(${selectedPlan.duration_days} Days)` : ""}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            {isYearly ? "বাৎসরিক (Yearly - 365 Days)" : (selectedPlan.duration || "মাসিক (Monthly - 30 Days)")}
+                        </p>
                     </div>
-                    {selectedPlan.badge && (
-                        <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-slate-900 text-white">
-                            {selectedPlan.badge}
+                    <div className="flex items-center gap-1.5">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-blue-50 text-blue-700 border border-blue-200">
+                            {isYearly ? "Yearly" : "Monthly"}
                         </span>
-                    )}
+                        {selectedPlan.badge && (
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-white">
+                                {selectedPlan.badge}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 {/* Price breakdown */}

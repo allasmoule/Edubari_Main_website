@@ -51,6 +51,10 @@ function mapPlanFromDb(row) {
     feature_gates: parsedRow.feature_gates || {},
     price: Number(parsedRow.price || 0),
     oldPrice: parsedRow.old_price ? Number(parsedRow.old_price) : null,
+    yearlyPrice: parsedRow.yearly_price !== undefined && parsedRow.yearly_price !== null ? Number(parsedRow.yearly_price) : (Number(parsedRow.price || 0) * 12),
+    yearly_price: parsedRow.yearly_price !== undefined && parsedRow.yearly_price !== null ? Number(parsedRow.yearly_price) : (Number(parsedRow.price || 0) * 12),
+    yearlyOldPrice: parsedRow.yearly_old_price !== undefined && parsedRow.yearly_old_price !== null ? Number(parsedRow.yearly_old_price) : (parsedRow.old_price ? Number(parsedRow.old_price) * 12 : null),
+    yearly_old_price: parsedRow.yearly_old_price !== undefined && parsedRow.yearly_old_price !== null ? Number(parsedRow.yearly_old_price) : (parsedRow.old_price ? Number(parsedRow.old_price) * 12 : null),
     priceLabel: parsedRow.price_label || `৳${Number(parsedRow.price || 0).toLocaleString()}/${parsedRow.duration_days === 365 ? 'year' : 'month'}`,
     duration: parsedRow.duration || (parsedRow.duration_days === 365 ? 'Yearly' : parsedRow.duration_days === 30 ? 'Monthly' : `${parsedRow.duration_days} Days`),
     features: Array.isArray(parsedRow.features) ? parsedRow.features : [],
@@ -103,6 +107,8 @@ export async function POST(request) {
     const maxInstructors = body.maxInstructors !== undefined ? Number(body.maxInstructors) : (body.max_instructors !== undefined ? Number(body.max_instructors) : 10);
     const price = Number(body.price || 0);
     const oldPrice = body.oldPrice ? Number(body.oldPrice) : (body.old_price ? Number(body.old_price) : null);
+    const yearlyPrice = body.yearlyPrice !== undefined && body.yearlyPrice !== "" ? Number(body.yearlyPrice) : (body.yearly_price !== undefined && body.yearly_price !== "" ? Number(body.yearly_price) : price * 12);
+    const yearlyOldPrice = body.yearlyOldPrice !== undefined && body.yearlyOldPrice !== "" ? Number(body.yearlyOldPrice) : (body.yearly_old_price !== undefined && body.yearly_old_price !== "" ? Number(body.yearly_old_price) : (oldPrice ? oldPrice * 12 : null));
     const priceLabel = body.priceLabel || body.price_label || `৳${price.toLocaleString()}/month`;
     const duration = body.duration || (durationDays === 365 ? 'Yearly' : durationDays === 30 ? 'Monthly' : `${durationDays} Days`);
     const description = body.description || "";
@@ -120,8 +126,8 @@ export async function POST(request) {
 
     await execute(
       `INSERT INTO plans 
-       (id, plan_name, duration_days, max_students, max_instructors, price, old_price, price_label, duration, description, features, is_active, popular, badge, plan_tier, plan_type, max_batches, monthly_ai_credits, show_branding, sort_order, feature_gates) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, plan_name, duration_days, max_students, max_instructors, price, old_price, yearly_price, yearly_old_price, price_label, duration, description, features, is_active, popular, badge, plan_tier, plan_type, max_batches, monthly_ai_credits, show_branding, sort_order, feature_gates) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         planId,
         planName,
@@ -130,6 +136,8 @@ export async function POST(request) {
         maxInstructors,
         price,
         oldPrice,
+        yearlyPrice,
+        yearlyOldPrice,
         priceLabel,
         duration,
         description,

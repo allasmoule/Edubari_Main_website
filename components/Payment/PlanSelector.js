@@ -3,7 +3,16 @@
 import React, { useState } from "react";
 import { FiCheck, FiLoader } from "react-icons/fi";
 
-const PlanSelector = ({ selectedPlan, onSelectPlan, plans = [], loading = false, error = null, onRetry }) => {
+const PlanSelector = ({ 
+  selectedPlan, 
+  onSelectPlan, 
+  plans = [], 
+  loading = false, 
+  error = null, 
+  onRetry,
+  billingCycle = "monthly",
+  onBillingCycleChange,
+}) => {
   const [activeTab, setActiveTab] = useState("school_erp");
 
   const erpPlans = plans.filter((p) => p.plan_type === "school_erp" || p.planType === "school_erp");
@@ -33,30 +42,64 @@ const PlanSelector = ({ selectedPlan, onSelectPlan, plans = [], loading = false,
               professional website and dedicated domain.
             </p>
 
-            {/* Category Tabs */}
-            <div className="mt-6 inline-flex p-1.5 rounded-2xl bg-slate-100 border border-slate-200 max-w-md w-full">
-              <button
-                type="button"
-                onClick={() => setActiveTab("school_erp")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer border-none ${
-                  activeTab === "school_erp"
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 bg-transparent"
-                }`}
-              >
-                School ERP Packages
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("single_teacher")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer border-none ${
-                  activeTab === "single_teacher"
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 bg-transparent"
-                }`}
-              >
-                Single Teacher Plans
-              </button>
+            {/* Category Tabs & Billing Switcher */}
+            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+              {/* Category Tabs */}
+              <div className="inline-flex p-1.5 rounded-2xl bg-slate-100 border border-slate-200 max-w-md w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("school_erp")}
+                  className={`flex-1 sm:flex-initial py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer border-none ${
+                    activeTab === "school_erp"
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  School ERP Packages
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("single_teacher")}
+                  className={`flex-1 sm:flex-initial py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer border-none ${
+                    activeTab === "single_teacher"
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  Single Teacher Plans
+                </button>
+              </div>
+
+              {/* Monthly / Yearly Switcher */}
+              <div className="inline-flex p-1.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => onBillingCycleChange && onBillingCycleChange("monthly")}
+                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer border-none ${
+                    billingCycle === "monthly"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  Monthly (মাসিক)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBillingCycleChange && onBillingCycleChange("yearly")}
+                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer border-none flex items-center gap-1.5 ${
+                    billingCycle === "yearly"
+                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  <span>Yearly (বাৎসরিক)</span>
+                  <span className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full ${
+                    billingCycle === "yearly" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700"
+                  }`}>
+                    Save
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -91,8 +134,16 @@ const PlanSelector = ({ selectedPlan, onSelectPlan, plans = [], loading = false,
               displayPlans.map((plan) => {
                 const planId = plan.id || plan._id;
                 const isSelected = (selectedPlan?.id || selectedPlan?._id) === planId;
-                const price = plan.price || 0;
-                const oldPrice = plan.oldPrice || plan.old_price;
+                const isYearly = billingCycle === "yearly";
+
+                const price = isYearly
+                  ? (plan.yearlyPrice !== undefined && plan.yearlyPrice !== null ? plan.yearlyPrice : (plan.yearly_price !== undefined && plan.yearly_price !== null ? plan.yearly_price : (plan.price || 0) * 12))
+                  : (plan.price || 0);
+
+                const oldPrice = isYearly
+                  ? (plan.yearlyOldPrice !== undefined && plan.yearlyOldPrice !== null ? plan.yearlyOldPrice : (plan.yearly_old_price !== undefined && plan.yearly_old_price !== null ? plan.yearly_old_price : ((plan.oldPrice || plan.old_price) ? (plan.oldPrice || plan.old_price) * 12 : null)))
+                  : (plan.oldPrice || plan.old_price);
+
                 return (
                   <button
                     key={planId}
@@ -139,7 +190,7 @@ const PlanSelector = ({ selectedPlan, onSelectPlan, plans = [], loading = false,
                         {plan.name}
                       </h3>
                       <p className="mt-0.5 text-[10px] font-bold text-slate-500 uppercase">
-                        {plan.badge ? plan.badge : `${plan.duration} ${plan.duration_days ? `(${plan.duration_days} Days)` : ""}`}
+                        {isYearly ? "Yearly (365 Days)" : (plan.duration ? plan.duration : `${plan.duration_days ? `${plan.duration_days} Days` : "Monthly"}`)}
                       </p>
 
                       {/* Price */}
@@ -151,10 +202,12 @@ const PlanSelector = ({ selectedPlan, onSelectPlan, plans = [], loading = false,
                               : "text-slate-900"
                           }`}
                         >
-                          ৳{price.toLocaleString()}
+                          ৳{(price || 0).toLocaleString()}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500">/ mo</span>
-                        {oldPrice && (
+                        <span className="text-[10px] font-bold text-slate-500">
+                          {isYearly ? "/ yr" : "/ mo"}
+                        </span>
+                        {oldPrice && Number(oldPrice) > Number(price) && (
                           <span className="text-xs font-semibold text-slate-400 line-through">
                             ৳{typeof oldPrice === "string" ? oldPrice.replace(/[৳,]/g, "") : oldPrice.toLocaleString()}
                           </span>

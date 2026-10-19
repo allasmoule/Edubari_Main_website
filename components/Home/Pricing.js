@@ -111,7 +111,7 @@ const Pricing = () => {
   };
 
   const handleGetStarted = (planId) => {
-    router.push(`/payment-purchase?plan=${planId}`);
+    router.push(`/payment-purchase?plan=${planId}&billing=${billingCycle}`);
   };
 
   const handleAiPlanPurchase = () => {
@@ -163,6 +163,7 @@ const Pricing = () => {
   };
 
   const [activeTab, setActiveTab] = useState("school_erp"); // "school_erp" or "single_teacher"
+  const [billingCycle, setBillingCycle] = useState("monthly"); // "monthly" or "yearly"
 
   const erpPlans = plans.filter((p) => p.plan_type === "school_erp" || p.planType === "school_erp");
   const singleTeacherPlans = plans.filter((p) => p.plan_type === "single_teacher" || p.planType === "single_teacher" || (!p.plan_type && !p.planType));
@@ -199,13 +200,14 @@ const Pricing = () => {
               {t("pricing.subtitle") || "No hidden fees, no extra charges. Transparent pricing plans tailored to scale with your institution."}
             </p>
 
-            {/* Plan Category Tabs */}
-            <div className="pt-2 flex justify-center">
-              <div className="inline-flex p-1 rounded-xl bg-slate-100/90 border border-slate-200/80 shadow-inner max-w-sm w-full">
+            {/* Category Tabs & Monthly/Yearly Cycle Controls */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+              {/* Category Tabs */}
+              <div className="inline-flex p-1 rounded-xl bg-slate-100/90 border border-slate-200/80 shadow-inner max-w-sm w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setActiveTab("school_erp")}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-black transition-all duration-300 cursor-pointer border-none flex items-center justify-center gap-1.5 ${
+                  className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-lg text-xs font-black transition-all duration-300 cursor-pointer border-none flex items-center justify-center gap-1.5 ${
                     activeTab === "school_erp"
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-indigo-500/20"
                       : "text-slate-600 hover:text-slate-900 bg-transparent"
@@ -216,13 +218,44 @@ const Pricing = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab("single_teacher")}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-black transition-all duration-300 cursor-pointer border-none flex items-center justify-center gap-1.5 ${
+                  className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-lg text-xs font-black transition-all duration-300 cursor-pointer border-none flex items-center justify-center gap-1.5 ${
                     activeTab === "single_teacher"
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-indigo-500/20"
                       : "text-slate-600 hover:text-slate-900 bg-transparent"
                   }`}
                 >
                   Single Teacher Plans
+                </button>
+              </div>
+
+              {/* Monthly / Yearly Billing Cycle Switcher */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-white border border-slate-200/90 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle("monthly")}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer border-none ${
+                    billingCycle === "monthly"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  Monthly (মাসিক)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle("yearly")}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer border-none flex items-center gap-1.5 ${
+                    billingCycle === "yearly"
+                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 bg-transparent"
+                  }`}
+                >
+                  <span>Yearly (বাৎসরিক)</span>
+                  <span className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full ${
+                    billingCycle === "yearly" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700"
+                  }`}>
+                    Save
+                  </span>
                 </button>
               </div>
             </div>
@@ -317,40 +350,52 @@ const Pricing = () => {
                               {/* Duration / Subtitle */}
                               <p className="mt-0.5 text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">
                                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-500" />
-                                {plan.duration ? plan.duration : `${plan.duration_days ? `${plan.duration_days} Days` : "Monthly"}`}
+                                {billingCycle === "yearly" ? "Yearly (365 Days)" : (plan.duration ? plan.duration : `${plan.duration_days ? `${plan.duration_days} Days` : "Monthly"}`)}
                               </p>
                             </div>
 
                             {/* Price Section */}
-                            <div className="mt-3 p-3 rounded-xl bg-slate-50/80 border border-slate-100 flex items-baseline justify-between">
-                              <div>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-0.5">Price</span>
-                                <div className="flex items-baseline gap-1">
-                                  <span
-                                    className={`text-2xl sm:text-3xl font-black tracking-tight ${
-                                      isPopular
-                                        ? "bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600"
-                                        : "text-slate-900"
-                                    }`}
-                                  >
-                                    ৳{(plan.price || 0).toLocaleString()}
-                                  </span>
-                                  <span className="text-[10px] font-bold text-slate-500">
-                                    {plan.duration_days >= 300 ? "/ yr" : "/ mo"}
-                                  </span>
+                            {(() => {
+                              const isYearly = billingCycle === "yearly";
+                              const effectivePrice = isYearly
+                                ? (plan.yearlyPrice !== undefined && plan.yearlyPrice !== null ? plan.yearlyPrice : (plan.yearly_price !== undefined && plan.yearly_price !== null ? plan.yearly_price : (plan.price || 0) * 12))
+                                : (plan.price || 0);
+                              const effectiveOldPrice = isYearly
+                                ? (plan.yearlyOldPrice !== undefined && plan.yearlyOldPrice !== null ? plan.yearlyOldPrice : (plan.yearly_old_price !== undefined && plan.yearly_old_price !== null ? plan.yearly_old_price : ((plan.oldPrice || plan.old_price) ? (plan.oldPrice || plan.old_price) * 12 : null)))
+                                : (plan.oldPrice || plan.old_price);
+
+                              return (
+                                <div className="mt-3 p-3 rounded-xl bg-slate-50/80 border border-slate-100 flex items-baseline justify-between">
+                                  <div>
+                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-0.5">Price</span>
+                                    <div className="flex items-baseline gap-1">
+                                      <span
+                                        className={`text-2xl sm:text-3xl font-black tracking-tight ${
+                                          isPopular
+                                            ? "bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600"
+                                            : "text-slate-900"
+                                        }`}
+                                      >
+                                        ৳{(effectivePrice || 0).toLocaleString()}
+                                      </span>
+                                      <span className="text-[10px] font-bold text-slate-500">
+                                        {isYearly ? "/ yr" : "/ mo"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  {effectiveOldPrice && Number(effectiveOldPrice) > Number(effectivePrice) && (
+                                    <div className="text-right">
+                                      <span className="text-[10px] font-bold text-slate-400 line-through block">
+                                        ৳{(effectiveOldPrice || 0).toLocaleString()}
+                                      </span>
+                                      <span className="text-[8px] font-black text-slate-700 bg-slate-200/80 px-1.5 py-0.5 rounded-full">
+                                        SAVE {Math.round(((effectiveOldPrice - effectivePrice) / effectiveOldPrice) * 100)}%
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
-                              </div>
-                              {plan.old_price && (
-                                <div className="text-right">
-                                  <span className="text-[10px] font-bold text-slate-400 line-through block">
-                                    ৳{(plan.old_price || 0).toLocaleString()}
-                                  </span>
-                                  <span className="text-[8px] font-black text-slate-700 bg-slate-200/80 px-1.5 py-0.5 rounded-full">
-                                    SAVE {Math.round(((plan.old_price - plan.price) / plan.old_price) * 100)}%
-                                  </span>
-                                </div>
-                              )}
-                            </div>
+                              );
+                            })()}
 
                             {/* Features list */}
                             {plan.features &&

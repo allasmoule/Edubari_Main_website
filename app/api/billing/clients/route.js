@@ -44,7 +44,7 @@ export async function POST(request) {
 
   try {
     const body = await request.json();
-    const { client_name, domain, status, phone, plan_id, logo_url, client_type, division, district, upazila, address } = body;
+    const { client_name, domain, status, phone, plan_id, logo_url, client_type, division, district, upazila, address, billing_cycle } = body;
 
     if (!client_name || !domain || !status || !plan_id) {
       return NextResponse.json({ error: "Client name, domain, status, and plan are required" }, { status: 400 });
@@ -56,6 +56,7 @@ export async function POST(request) {
     }
 
     const resolvedType = client_type || "school_erp";
+    const resolvedBillingCycle = billing_cycle === "yearly" ? "yearly" : "monthly";
 
     // Auto-generate 64-character hex ERP credentials for all clients
     const erpToken = crypto.randomBytes(32).toString("hex");
@@ -90,13 +91,23 @@ export async function POST(request) {
       );
 
       const start = new Date();
-      const end = new Date(start.getTime() + (plan.duration_days || 30) * 24 * 60 * 60 * 1000);
+      const durationDays = resolvedBillingCycle === "yearly" ? 365 : (plan.duration_days || 30);
+      const end = new Date(start.getTime() + durationDays * 24 * 60 * 60 * 1000);
       const grace = new Date(end.getTime() + 7 * 24 * 60 * 60 * 1000);
-      await tx.execute(
-        `INSERT INTO subscriptions (id, client_id, plan_id, start_date, end_date, grace_end_date, is_current, payment_status)
-         VALUES (?, ?, ?, ?, ?, ?, TRUE, 'paid')`,
-        [crypto.randomUUID(), clientId, plan.id, start, end, grace]
-      );
+
+      try {
+        await tx.execute(
+          `INSERT INTO subscriptions (id, client_id, plan_id, start_date, end_date, grace_end_date, is_current, payment_status, billing_cycle)
+           VALUES (?, ?, ?, ?, ?, ?, TRUE, 'paid', ?)`,
+          [crypto.randomUUID(), clientId, plan.id, start, end, grace, resolvedBillingCycle]
+        );
+      } catch (_) {
+        await tx.execute(
+          `INSERT INTO subscriptions (id, client_id, plan_id, start_date, end_date, grace_end_date, is_current, payment_status)
+           VALUES (?, ?, ?, ?, ?, ?, TRUE, 'paid')`,
+          [crypto.randomUUID(), clientId, plan.id, start, end, grace]
+        );
+      }
 
       await tx.execute(
         `INSERT INTO erp_connections (id, client_id, domain, erp_api_token, connection_status)

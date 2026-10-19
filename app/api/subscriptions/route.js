@@ -35,6 +35,10 @@ export async function POST(request) {
     const body = await request.json();
 
     const price = Number(body.selectedPlanPrice ?? body.price ?? 0);
+    const billingCycle = body.billingCycle === "yearly" || String(body.selectedPlanDuration || "").toLowerCase().includes("year") ? "yearly" : "monthly";
+    const parsedDuration = Number.parseInt(String(body.selectedPlanDuration ?? ""), 10);
+    const resolvedDuration = Number.isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : (billingCycle === "yearly" ? 365 : 30);
+
     const mappedSubscription = {
       institution_name: text(body.institutionName || body.domain, 255) || "N/A",
       full_name: text(body.fullName || body.name, 255) || "N/A",
@@ -48,9 +52,9 @@ export async function POST(request) {
       transaction_id: text(body.transactionId, 100),
       selected_plan_id: null,
       selected_plan_name: text(body.selectedPlanName || body.packageName, 255),
-      // Forms send "Monthly" or "30 Days (5 AI Credits)"; keep the day count when there is one
-      selected_plan_duration: Number.parseInt(String(body.selectedPlanDuration ?? ""), 10) || null,
+      selected_plan_duration: resolvedDuration,
       selected_plan_price: Number.isFinite(price) && price >= 0 ? price : 0,
+      billing_cycle: billingCycle,
       verified: false,
     };
 
@@ -66,14 +70,25 @@ export async function POST(request) {
     try {
       const id = crypto.randomUUID();
       const m = mappedSubscription;
-      await execute(
-        `INSERT INTO subscription_requests
-           (id, institution_name, full_name, email, phone, preferred_domain, address, payment_method, transaction_id,
-            selected_plan_id, selected_plan_name, selected_plan_duration, selected_plan_price, verified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, m.institution_name, m.full_name, m.email, m.phone, m.preferred_domain, m.address, m.payment_method,
-          m.transaction_id, m.selected_plan_id, m.selected_plan_name, m.selected_plan_duration, m.selected_plan_price, m.verified]
-      );
+      try {
+        await execute(
+          `INSERT INTO subscription_requests
+             (id, institution_name, full_name, email, phone, preferred_domain, address, payment_method, transaction_id,
+              selected_plan_id, selected_plan_name, selected_plan_duration, selected_plan_price, billing_cycle, verified)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, m.institution_name, m.full_name, m.email, m.phone, m.preferred_domain, m.address, m.payment_method,
+            m.transaction_id, m.selected_plan_id, m.selected_plan_name, m.selected_plan_duration, m.selected_plan_price, m.billing_cycle, m.verified]
+        );
+      } catch (_) {
+        await execute(
+          `INSERT INTO subscription_requests
+             (id, institution_name, full_name, email, phone, preferred_domain, address, payment_method, transaction_id,
+              selected_plan_id, selected_plan_name, selected_plan_duration, selected_plan_price, verified)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, m.institution_name, m.full_name, m.email, m.phone, m.preferred_domain, m.address, m.payment_method,
+            m.transaction_id, m.selected_plan_id, m.selected_plan_name, m.selected_plan_duration, m.selected_plan_price, m.verified]
+        );
+      }
       createdRecordId = id;
     } catch (dbErr) {
       // Still forward the order to Google Sheets / email below, but make the failure visible

@@ -16,9 +16,18 @@ function PurchaseContent() {
 
   const searchParams = useSearchParams();
   const planId = searchParams.get("plan");
+  const billingParam = searchParams.get("billing");
   const preferredDomain = searchParams.get("preferredDomain") || "";
   const institutionName = searchParams.get("name") || searchParams.get("institutionName") || "";
   const isExisting = searchParams.get("existing") === "true";
+
+  const [billingCycle, setBillingCycle] = useState(billingParam === "yearly" ? "yearly" : "monthly");
+
+  useEffect(() => {
+    if (billingParam) {
+      setBillingCycle(billingParam === "yearly" ? "yearly" : "monthly");
+    }
+  }, [billingParam]);
 
   useEffect(() => {
     fetchPlans();
@@ -70,6 +79,8 @@ function PurchaseContent() {
         loading={loading}
         error={error}
         onRetry={fetchPlans}
+        billingCycle={billingCycle}
+        onBillingCycleChange={setBillingCycle}
       />
 
       {/* Order Details Section - Only show OrderSummary in the page body if a plan is selected */}
@@ -77,7 +88,7 @@ function PurchaseContent() {
         <section className="w-full px-4 sm:px-6 md:px-12 py-12 sm:py-16">
           <div className="max-w-2xl mx-auto flex flex-col items-center">
             <div className="w-full">
-              <OrderSummary selectedPlan={selectedPlan} />
+              <OrderSummary selectedPlan={selectedPlan} billingCycle={billingCycle} />
             </div>
             
             <button 
@@ -94,6 +105,7 @@ function PurchaseContent() {
       {/* Registration Form Popup */}
       <RegistrationForm
         selectedPlan={selectedPlan}
+        billingCycle={billingCycle}
         preferredDomain={preferredDomain}
         institutionName={institutionName}
         isExisting={isExisting}

@@ -58,9 +58,10 @@ export async function GET(request) {
 
   try {
     const rows = await query(
-      `SELECT ec.*, c.client_name, c.domain, c.status AS client_status,
+      `SELECT ec.*, c.client_name, c.domain, c.phone AS client_phone, c.status AS client_status,
+              s.id AS subscription_id, s.start_date AS subscription_start_date,
               s.end_date AS subscription_end_date, s.grace_end_date AS subscription_grace_end_date,
-              p.plan_name, p.price AS plan_price
+              p.id AS plan_id, p.plan_name, p.price AS plan_price
        FROM erp_connections ec
        LEFT JOIN clients c ON ec.client_id = c.id
        LEFT JOIN subscriptions s ON s.client_id = ec.client_id AND s.is_current

@@ -49,6 +49,10 @@ function mapPlanFromDb(row) {
     feature_gates: parsedRow.feature_gates || {},
     price: Number(parsedRow.price || 0),
     oldPrice: parsedRow.old_price ? Number(parsedRow.old_price) : null,
+    yearlyPrice: parsedRow.yearly_price !== undefined && parsedRow.yearly_price !== null ? Number(parsedRow.yearly_price) : (Number(parsedRow.price || 0) * 12),
+    yearly_price: parsedRow.yearly_price !== undefined && parsedRow.yearly_price !== null ? Number(parsedRow.yearly_price) : (Number(parsedRow.price || 0) * 12),
+    yearlyOldPrice: parsedRow.yearly_old_price !== undefined && parsedRow.yearly_old_price !== null ? Number(parsedRow.yearly_old_price) : (parsedRow.old_price ? Number(parsedRow.old_price) * 12 : null),
+    yearly_old_price: parsedRow.yearly_old_price !== undefined && parsedRow.yearly_old_price !== null ? Number(parsedRow.yearly_old_price) : (parsedRow.old_price ? Number(parsedRow.old_price) * 12 : null),
     priceLabel: parsedRow.price_label || `৳${Number(parsedRow.price || 0).toLocaleString()}/${parsedRow.duration_days === 365 ? 'year' : 'month'}`,
     duration: parsedRow.duration || (parsedRow.duration_days === 365 ? 'Yearly' : parsedRow.duration_days === 30 ? 'Monthly' : `${parsedRow.duration_days} Days`),
     features: Array.isArray(parsedRow.features) ? parsedRow.features : [],
@@ -103,6 +107,16 @@ export async function PATCH(request, { params }) {
       updates.push("old_price = ?");
       const val = body.oldPrice !== undefined ? body.oldPrice : body.old_price;
       values.push(val ? Number(val) : null);
+    }
+    if (body.yearlyPrice !== undefined || body.yearly_price !== undefined) {
+      updates.push("yearly_price = ?");
+      const yVal = body.yearlyPrice !== undefined ? body.yearlyPrice : body.yearly_price;
+      values.push(yVal !== "" && yVal !== null ? Number(yVal) : null);
+    }
+    if (body.yearlyOldPrice !== undefined || body.yearly_old_price !== undefined) {
+      updates.push("yearly_old_price = ?");
+      const yoVal = body.yearlyOldPrice !== undefined ? body.yearlyOldPrice : body.yearly_old_price;
+      values.push(yoVal !== "" && yoVal !== null ? Number(yoVal) : null);
     }
     if (body.priceLabel !== undefined || body.price_label !== undefined) {
       updates.push("price_label = ?");

@@ -48,12 +48,18 @@ const getDomainsToCheck = (value) => {
 
 const RegistrationForm = ({
   selectedPlan,
+  billingCycle = "monthly",
   preferredDomain = "",
   institutionName = "",
   isExisting = false,
   isOpen,
   onClose,
 }) => {
+  const isYearly = billingCycle === "yearly";
+  const effectivePrice = isYearly
+    ? (selectedPlan?.yearlyPrice !== undefined && selectedPlan?.yearlyPrice !== null ? Number(selectedPlan.yearlyPrice) : (selectedPlan?.yearly_price !== undefined && selectedPlan?.yearly_price !== null ? Number(selectedPlan.yearly_price) : Number(selectedPlan?.price || 0) * 12))
+    : Number(selectedPlan?.price || 0);
+
   const [formData, setFormData] = useState({
     institutionName: institutionName,
     fullName: "",
@@ -241,9 +247,10 @@ const RegistrationForm = ({
         paymentMethod: "Direct Order (No Advance Payment)",
         transactionId: "N/A",
         selectedPlanId: planId,
-        selectedPlanName: selectedPlan?.name || "",
-        selectedPlanDuration: selectedPlan?.duration || "",
-        selectedPlanPrice: Number(selectedPlan?.price || 0),
+        selectedPlanName: `${selectedPlan?.name || ""}${isYearly ? " (Yearly)" : " (Monthly)"}`,
+        selectedPlanDuration: isYearly ? 365 : (selectedPlan?.duration_days || 30),
+        selectedPlanPrice: effectivePrice,
+        billingCycle: isYearly ? "yearly" : "monthly",
         submittedAt: new Date().toISOString(),
       };
 
@@ -415,10 +422,10 @@ const RegistrationForm = ({
 
                   <div className="sm:text-right flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto">
                     <span className="text-xl sm:text-2xl font-black text-slate-900">
-                      ৳{Number(selectedPlan.price || 0).toLocaleString()}
+                      ৳{effectivePrice.toLocaleString()}
                     </span>
                     <span className="text-xs text-slate-500 font-medium">
-                      {selectedPlan.duration || "Monthly"}
+                      {isYearly ? "বাৎসরিক (365 Days)" : (selectedPlan.duration || "Monthly")}
                     </span>
                   </div>
                 </div>

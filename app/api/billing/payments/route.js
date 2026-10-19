@@ -47,18 +47,26 @@ export async function POST(request) {
 
     let planId = sub?.plan_id;
     let price = sub ? Number(sub.price) : null;
+    let planObj = null;
     if (body.plan_id) {
-      const plan = await queryOne("SELECT id, price, plan_type FROM plans WHERE id = ?", [body.plan_id]);
-      if (!plan || plan.plan_type !== "school_erp") {
+      planObj = await queryOne("SELECT id, price, yearly_price, plan_type FROM plans WHERE id = ?", [body.plan_id]);
+      if (!planObj || planObj.plan_type !== "school_erp") {
         return NextResponse.json({ error: "Select a School ERP plan" }, { status: 400 });
       }
-      planId = plan.id;
-      price = Number(plan.price);
+      planId = planObj.id;
+      price = Number(planObj.price);
+    } else if (sub?.plan_id) {
+      planObj = await queryOne("SELECT id, price, yearly_price, plan_type FROM plans WHERE id = ?", [sub.plan_id]);
     }
     if (!planId) return NextResponse.json({ error: "This school has no plan; select one" }, { status: 400 });
 
+    const isYearly = body.term_type === "yearly";
+    const unitPrice = isYearly 
+      ? (planObj?.yearly_price !== undefined && planObj?.yearly_price !== null ? Number(planObj.yearly_price) : (price * 12))
+      : price;
+
     // The admin may record a discounted/partial amount; default is the plan price for the terms
-    const amount = body.amount === undefined || body.amount === "" ? price * periods : Number(body.amount);
+    const amount = body.amount === undefined || body.amount === "" ? unitPrice * periods : Number(body.amount);
     if (!Number.isFinite(amount) || amount < 0 || amount > 10000000) {
       return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
     }
@@ -69,6 +77,9 @@ export async function POST(request) {
       const dup = await queryOne("SELECT id FROM subscription_payments WHERE trx_id = ?", [trxId]);
       if (dup) return NextResponse.json({ error: "This transaction ID is already recorded" }, { status: 409 });
     }
+
+    const notePrefix = isYearly ? "[Yearly] " : "";
+    const noteText = (notePrefix + String(body.note || "")).trim().slice(0, 500) || null;
 
     const row = await createPaymentRow({
       client_id: client.id,
@@ -81,7 +92,7 @@ export async function POST(request) {
       amount,
       trx_id: trxId,
       recorded_by: auth.user.id,
-      note: String(body.note || "").slice(0, 500) || null,
+      note: noteText,
     });
     const done = await completePayment(row.id, { trusted: true });
     if (!done.ok) return NextResponse.json({ error: done.reason }, { status: 400 });

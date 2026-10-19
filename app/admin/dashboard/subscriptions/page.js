@@ -22,6 +22,7 @@ import {
   FiClock,
   FiPlus,
   FiCopy,
+  FiEdit3,
 } from "react-icons/fi";
 import {
   getDivisions,
@@ -119,6 +120,11 @@ export default function AdminSubscriptionsPage() {
   // Add School Modal States
   const [addSchoolModalOpen, setAddSchoolModalOpen] = useState(false);
 
+  // Edit Subscription & ERP School States
+  const [editingRequest, setEditingRequest] = useState(null);
+  const [editingErpSchool, setEditingErpSchool] = useState(null);
+  const [editModalSaving, setEditModalSaving] = useState(false);
+
   // School ERP payment history + manual payment form
   const [payments, setPayments] = useState([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
@@ -133,6 +139,7 @@ export default function AdminSubscriptionsPage() {
     phone: "",
     client_type: "school_erp",
     plan_id: "",
+    billing_cycle: "monthly",
     status: "active",
     division: "",
     district: "",
@@ -227,6 +234,7 @@ export default function AdminSubscriptionsPage() {
         body: JSON.stringify({
           client_id: paymentForm.client_id,
           periods: Number(paymentForm.periods) || 1,
+          term_type: paymentForm.term_type || "monthly",
           amount: paymentForm.amount === "" ? undefined : Number(paymentForm.amount),
           channel: paymentForm.channel,
           trx_id: paymentForm.trx_id,
@@ -277,6 +285,7 @@ export default function AdminSubscriptionsPage() {
         phone: "",
         client_type: "school_erp",
         plan_id: "",
+        billing_cycle: "monthly",
         status: "active",
         division: "",
         district: "",
@@ -374,6 +383,92 @@ export default function AdminSubscriptionsPage() {
       setError(err.message || "Failed to delete subscription");
     } finally {
       setActionLoadingId("");
+    }
+  };
+
+  const handleSaveSubscriptionRequest = async (formData) => {
+    setEditModalSaving(true);
+    try {
+      const id = formData.id || formData._id;
+      const res = await fetch(`/api/subscriptions/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formData,
+          isEditOnly: !formData.approveAndActivate,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update subscription request");
+      }
+      const data = await res.json();
+      const updated = data.subscription || formData;
+
+      setSubscriptions((prev) =>
+        prev.map((item) => ((item.id === id || item._id === id) ? { ...item, ...updated } : item))
+      );
+      if (selectedSubscription?.id === id || selectedSubscription?._id === id) {
+        setSelectedSubscription((prev) => ({ ...prev, ...updated }));
+      }
+      setEditingRequest(null);
+      if (formData.approveAndActivate) {
+        fetchErpConnections();
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setEditModalSaving(false);
+    }
+  };
+
+  const handleSaveErpSchool = async (formData) => {
+    setEditModalSaving(true);
+    try {
+      // 1. Update client details (name, domain, phone, status)
+      if (formData.client_id) {
+        const clientRes = await fetch(`/api/billing/clients/${formData.client_id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client_name: formData.client_name,
+            domain: formData.domain,
+            phone: formData.phone,
+            status: formData.status,
+          }),
+        });
+        if (!clientRes.ok) {
+          const err = await clientRes.json().catch(() => ({}));
+          throw new Error(err.error || "Failed to update client details");
+        }
+      }
+
+      // 2. Update subscription dates if subscription_id exists
+      if (formData.subscription_id && formData.subscription_end_date) {
+        const subRes = await fetch(`/api/billing/subscriptions/${formData.subscription_id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            end_date: new Date(formData.subscription_end_date).toISOString(),
+            grace_end_date: formData.subscription_grace_end_date
+              ? new Date(formData.subscription_grace_end_date).toISOString()
+              : new Date(new Date(formData.subscription_end_date).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            payment_status: "paid",
+          }),
+        });
+        if (!subRes.ok) {
+          const err = await subRes.json().catch(() => ({}));
+          throw new Error(err.error || "Failed to update subscription dates");
+        }
+      }
+
+      setEditingErpSchool(null);
+      fetchErpConnections();
+      fetchSubscriptions();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setEditModalSaving(false);
     }
   };
 
@@ -629,9 +724,16 @@ export default function AdminSubscriptionsPage() {
                           <p className="text-sm font-semibold text-dark">
                             {planName || "-"}
                           </p>
-                          <p className="text-xs text-dark/50 mt-1">
-                            {duration || "-"}
-                          </p>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            {Number(duration) >= 300 || String(duration).toLowerCase().includes("year") || item.billing_cycle === "yearly" ? (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-black uppercase">Yearly</span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">Monthly</span>
+                            )}
+                            <span className="text-xs text-dark/50">
+                              {Number(duration) ? `${duration} Days` : (duration || "-")}
+                            </span>
+                          </div>
                           <p className="text-xs font-bold text-tertiary mt-1">
                             BDT {Number(price).toLocaleString()}
                           </p>
@@ -676,7 +778,7 @@ export default function AdminSubscriptionsPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3 align-top">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <button
                               type="button"
                               onClick={() => handleViewDetails(planId)}
@@ -684,6 +786,14 @@ export default function AdminSubscriptionsPage() {
                             >
                               <FiEye className="w-3.5 h-3.5" />
                               View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRequest(item)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-tertiary/20 text-xs font-bold text-tertiary hover:bg-tertiary/10 transition-all duration-150 cursor-pointer border-none bg-transparent"
+                            >
+                              <FiEdit3 className="w-3.5 h-3.5" />
+                              Edit
                             </button>
                             {!item.verified && (
                               <button
@@ -806,6 +916,14 @@ export default function AdminSubscriptionsPage() {
                         <FiEye className="w-3.5 h-3.5" />
                         View
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingRequest(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-tertiary/20 text-[11px] font-bold text-tertiary hover:bg-tertiary/10 transition-all duration-150 cursor-pointer border-none bg-transparent"
+                      >
+                        <FiEdit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
                       {!item.verified && (
                         <button
                           type="button"
@@ -845,13 +963,22 @@ export default function AdminSubscriptionsPage() {
                   <h3 className="text-sm sm:text-base font-extrabold text-dark tracking-tight">
                     Subscription Details
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSubscription(null)}
-                    className="p-1 rounded-lg text-dark/45 hover:text-dark hover:bg-dark/5 transition-colors cursor-pointer border-none bg-transparent"
-                  >
-                    <FiX className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingRequest(selectedSubscription)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-tertiary/10 text-tertiary text-xs font-bold hover:bg-tertiary/20 transition-all cursor-pointer border border-tertiary/20"
+                    >
+                      <FiEdit3 className="w-3.5 h-3.5" /> Edit Subscription
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubscription(null)}
+                      className="p-1 rounded-lg text-dark/45 hover:text-dark hover:bg-dark/5 transition-colors cursor-pointer border-none bg-transparent"
+                    >
+                      <FiX className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
                   <p className="text-dark/70">
@@ -965,7 +1092,7 @@ export default function AdminSubscriptionsPage() {
                       <th className="text-left px-4 py-3 text-xs font-black text-dark/55 uppercase tracking-wide">Last Ping</th>
                       <th className="text-left px-4 py-3 text-xs font-black text-dark/55 uppercase tracking-wide">Laravel Ver</th>
                       <th className="text-left px-4 py-3 text-xs font-black text-dark/55 uppercase tracking-wide">Plan / Expires</th>
-                      <th className="text-left px-4 py-3 text-xs font-black text-dark/55 uppercase tracking-wide">Payment</th>
+                      <th className="text-left px-4 py-3 text-xs font-black text-dark/55 uppercase tracking-wide">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1014,22 +1141,31 @@ export default function AdminSubscriptionsPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => setPaymentForm({
-                              client_id: conn.client_id,
-                              client_name: conn.client_name || conn.domain,
-                              price: Number(conn.plan_price || 0),
-                              periods: 1,
-                              amount: "",
-                              channel: "cash",
-                              trx_id: "",
-                              note: "",
-                            })}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border-none"
-                          >
-                            <FiPlus className="w-3 h-3" /> Add Payment
-                          </button>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setEditingErpSchool(conn)}
+                              className="px-2.5 py-1.5 rounded-lg bg-tertiary/10 hover:bg-tertiary/20 text-tertiary text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border border-tertiary/20 transition-all"
+                            >
+                              <FiEdit3 className="w-3 h-3" /> Edit School
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPaymentForm({
+                                client_id: conn.client_id,
+                                client_name: conn.client_name || conn.domain,
+                                price: Number(conn.plan_price || 0),
+                                periods: 1,
+                                amount: "",
+                                channel: "cash",
+                                trx_id: "",
+                                note: "",
+                              })}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border-none transition-all shadow-xs"
+                            >
+                              <FiPlus className="w-3 h-3" /> Add Payment
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1119,13 +1255,44 @@ export default function AdminSubscriptionsPage() {
                 {paymentForm.client_name} — the subscription is extended at once and the ERP unlocks on its next check.
               </p>
               <form onSubmit={handleRecordPayment} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-dark/70 mb-1">Billing Period Type</label>
+                  <select
+                    value={paymentForm.term_type || "monthly"}
+                    onChange={(e) => {
+                      const tt = e.target.value;
+                      const planPrice = tt === "yearly"
+                        ? (paymentForm.yearly_price || (paymentForm.price ? paymentForm.price * 12 : 0))
+                        : (paymentForm.price || 0);
+                      setPaymentForm({
+                        ...paymentForm,
+                        term_type: tt,
+                        amount: String(planPrice * (Number(paymentForm.periods) || 1)),
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary bg-white"
+                  >
+                    <option value="monthly">Monthly (মাসিক - ৩০ দিন প্রতি টার্ম)</option>
+                    <option value="yearly">Yearly (বাৎসরিক - ৩৬৫ দিন প্রতি টার্ম)</option>
+                  </select>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-dark/70 mb-1">Terms (plan periods)</label>
                     <input
                       type="number" min="1" max="10" required
                       value={paymentForm.periods}
-                      onChange={(e) => setPaymentForm({ ...paymentForm, periods: e.target.value })}
+                      onChange={(e) => {
+                        const p = e.target.value;
+                        const planPrice = paymentForm.term_type === "yearly"
+                          ? (paymentForm.yearly_price || (paymentForm.price ? paymentForm.price * 12 : 0))
+                          : (paymentForm.price || 0);
+                        setPaymentForm({
+                          ...paymentForm,
+                          periods: p,
+                          amount: String(planPrice * (Number(p) || 1)),
+                        });
+                      }}
                       className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary"
                     />
                   </div>
@@ -1340,6 +1507,47 @@ export default function AdminSubscriptionsPage() {
                   </div>
                 </div>
 
+                {/* Billing Cycle Selection */}
+                <div>
+                  <label className="block text-xs font-bold text-dark/70 mb-1.5">Billing Cycle (মেয়াদ) *</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewSchoolForm({ ...newSchoolForm, billing_cycle: "monthly" })}
+                      className={`p-2.5 rounded-xl border text-xs font-bold transition-all text-left flex items-center justify-between cursor-pointer ${
+                        newSchoolForm.billing_cycle !== "yearly"
+                          ? "border-tertiary bg-tertiary/10 text-tertiary"
+                          : "border-dark/15 bg-white text-dark/70 hover:bg-dark/2"
+                      }`}
+                    >
+                      <div>
+                        <div className="font-extrabold">Monthly (মাসিক)</div>
+                        <div className="text-[10px] text-dark/50 font-medium">৩০ দিন মেয়াদ</div>
+                      </div>
+                      {newSchoolForm.billing_cycle !== "yearly" && <FiCheck className="w-4 h-4 text-tertiary" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setNewSchoolForm({ ...newSchoolForm, billing_cycle: "yearly" })}
+                      className={`p-2.5 rounded-xl border text-xs font-bold transition-all text-left flex items-center justify-between cursor-pointer ${
+                        newSchoolForm.billing_cycle === "yearly"
+                          ? "border-blue-600 bg-blue-50 text-blue-700"
+                          : "border-dark/15 bg-white text-dark/70 hover:bg-dark/2"
+                      }`}
+                    >
+                      <div>
+                        <div className="font-extrabold flex items-center gap-1.5">
+                          <span>Yearly (বাৎসরিক)</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 uppercase font-black">1 Year</span>
+                        </div>
+                        <div className="text-[10px] text-dark/50 font-medium">৩৬৫ দিন মেয়াদ</div>
+                      </div>
+                      {newSchoolForm.billing_cycle === "yearly" && <FiCheck className="w-4 h-4 text-blue-600" />}
+                    </button>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-dark/70 mb-1">Activate Pricing Plan *</label>
                   <select
@@ -1349,11 +1557,18 @@ export default function AdminSubscriptionsPage() {
                     className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary bg-white"
                   >
                     <option value="">Select Pricing Plan...</option>
-                    {plansList.filter((p) => (p.plan_type || p.planType) === "school_erp").map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.plan_name || p.name} (৳{Number(p.price || 0).toLocaleString()} / {p.duration_days || 30} days)
-                      </option>
-                    ))}
+                    {plansList.filter((p) => (p.plan_type || p.planType) === "school_erp").map((p) => {
+                      const isYearly = newSchoolForm.billing_cycle === "yearly";
+                      const rate = isYearly
+                        ? (p.yearlyPrice ?? p.yearly_price ?? (Number(p.price || 0) * 12))
+                        : (p.price || 0);
+                      const durationText = isYearly ? "365 days / 1 Year" : `${p.duration_days || 30} days`;
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.plan_name || p.name} (৳{Number(rate).toLocaleString()} / {durationText})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1437,6 +1652,623 @@ export default function AdminSubscriptionsPage() {
           </div>
         )}
 
+        {/* ── MODAL: Edit Subscription Request ── */}
+        {editingRequest && (
+          <EditSubscriptionRequestModal
+            key={editingRequest.id || editingRequest._id}
+            request={editingRequest}
+            plansList={plansList}
+            saving={editModalSaving}
+            onSave={handleSaveSubscriptionRequest}
+            onClose={() => setEditingRequest(null)}
+          />
+        )}
+
+        {/* ── MODAL: Edit School ERP Instance ── */}
+        {editingErpSchool && (
+          <EditErpSchoolModal
+            key={editingErpSchool.id || editingErpSchool.client_id}
+            conn={editingErpSchool}
+            plansList={plansList}
+            saving={editModalSaving}
+            onSave={handleSaveErpSchool}
+            onClose={() => setEditingErpSchool(null)}
+          />
+        )}
+
+      </div>
+    </div>
+  );
+}
+
+/* ─── Edit Subscription Request Modal ─── */
+function EditSubscriptionRequestModal({ request, plansList, onSave, onClose, saving }) {
+  const [form, setForm] = useState({
+    id: request.id || request._id,
+    institution_name: request.institution_name || request.institutionName || "",
+    full_name: request.full_name || request.fullName || "",
+    email: request.email || "",
+    phone: request.phone || "",
+    preferred_domain: request.preferred_domain || request.preferredDomain || "",
+    address: request.address || "",
+    selected_plan_id: request.selected_plan_id || request.selectedPlanId || "",
+    selected_plan_name: request.selected_plan_name || request.selectedPlanName || "",
+    selected_plan_duration: request.selected_plan_duration || request.selectedPlanDuration || 30,
+    selected_plan_price: request.selected_plan_price !== undefined ? request.selected_plan_price : request.selectedPlanPrice !== undefined ? request.selectedPlanPrice : "",
+    payment_method: request.payment_method || request.paymentMethod || "bkash",
+    transaction_id: request.transaction_id || request.transactionId || "",
+    verified: request.verified ?? false,
+    approveAndActivate: false,
+  });
+  const [errors, setErrors] = useState({});
+
+  const handlePlanChange = (planId) => {
+    const selected = plansList.find((p) => p.id === planId);
+    if (selected) {
+      setForm((prev) => ({
+        ...prev,
+        selected_plan_id: selected.id,
+        selected_plan_name: selected.plan_name || selected.name || prev.selected_plan_name,
+        selected_plan_duration: selected.duration_days || 30,
+        selected_plan_price: selected.price || 0,
+      }));
+    } else {
+      setForm((prev) => ({ ...prev, selected_plan_id: planId }));
+    }
+  };
+
+  const validate = () => {
+    const errs = {};
+    if (!form.institution_name.trim()) errs.institution_name = "Institution name is required";
+    if (!form.full_name.trim()) errs.full_name = "Full name is required";
+    if (!form.email.trim()) errs.email = "Email is required";
+    if (!form.preferred_domain.trim()) errs.preferred_domain = "Preferred domain is required";
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    onSave(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white border border-dark/10 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl relative my-auto animate-[scaleIn_0.2s_ease-out]">
+        {/* Sticky Header */}
+        <div className="sticky top-0 z-20 flex items-center justify-between px-6 py-4 border-b border-dark/10 bg-white/95 backdrop-blur-md rounded-t-2xl">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-tertiary to-[#8B5CF6] flex items-center justify-center text-white shadow-md shadow-tertiary/20">
+              <FiEdit3 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-dark tracking-tight">
+                Edit Subscription Request
+              </h3>
+              <p className="text-xs text-dark/45 font-medium">
+                Modify institution, contact, plan pricing, or review status
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-dark/35 hover:text-dark hover:bg-dark/5 transition cursor-pointer border-none bg-transparent"
+          >
+            <FiX className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          {/* Section: Institution & Domain */}
+          <div className="bg-dark/[0.02] p-4 rounded-xl border border-dark/8 space-y-3.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-dark/50 flex items-center gap-1.5">
+              <FiGlobe className="w-3.5 h-3.5 text-tertiary" /> Institution & Domain
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Institution Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.institution_name}
+                  onChange={(e) => setForm({ ...form, institution_name: e.target.value })}
+                  placeholder="e.g. Model Academy"
+                  className={`w-full px-3 py-2 rounded-xl border ${errors.institution_name ? "border-red-400 bg-red-50/50" : "border-dark/15 bg-white"} text-xs text-dark outline-none focus:border-tertiary`}
+                />
+                {errors.institution_name && (
+                  <p className="text-[10px] text-red-500 font-bold mt-1">{errors.institution_name}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Preferred Domain *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.preferred_domain}
+                  onChange={(e) => setForm({ ...form, preferred_domain: e.target.value })}
+                  placeholder="e.g. modelacademy.edubari.bd"
+                  className={`w-full px-3 py-2 rounded-xl border ${errors.preferred_domain ? "border-red-400 bg-red-50/50" : "border-dark/15 bg-white"} text-xs text-dark outline-none focus:border-tertiary`}
+                />
+                {errors.preferred_domain && (
+                  <p className="text-[10px] text-red-500 font-bold mt-1">{errors.preferred_domain}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-dark/70 mb-1">
+                Address / Location
+              </label>
+              <input
+                type="text"
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                placeholder="e.g. Mirpur, Dhaka"
+                className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+              />
+            </div>
+          </div>
+
+          {/* Section: Contact Person */}
+          <div className="bg-dark/[0.02] p-4 rounded-xl border border-dark/8 space-y-3.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-dark/50 flex items-center gap-1.5">
+              <FiUser className="w-3.5 h-3.5 text-tertiary" /> Contact Information
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.full_name}
+                  onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+                  placeholder="e.g. Md. Rahman"
+                  className={`w-full px-3 py-2 rounded-xl border ${errors.full_name ? "border-red-400 bg-red-50/50" : "border-dark/15 bg-white"} text-xs text-dark outline-none focus:border-tertiary`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="name@school.com"
+                  className={`w-full px-3 py-2 rounded-xl border ${errors.email ? "border-red-400 bg-red-50/50" : "border-dark/15 bg-white"} text-xs text-dark outline-none focus:border-tertiary`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="text"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="+88017xxxxxxxx"
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Plan & Pricing */}
+          <div className="bg-dark/[0.02] p-4 rounded-xl border border-dark/8 space-y-3.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-dark/50 flex items-center gap-1.5">
+              <FiCreditCard className="w-3.5 h-3.5 text-tertiary" /> Plan & Pricing
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Select Existing Plan
+                </label>
+                <select
+                  value={form.selected_plan_id}
+                  onChange={(e) => handlePlanChange(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                >
+                  <option value="">Custom / Choose Plan...</option>
+                  {plansList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.plan_name || p.name} (৳{Number(p.price || 0).toLocaleString()} / {p.duration_days || 30} days)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Plan Name Display
+                </label>
+                <input
+                  type="text"
+                  value={form.selected_plan_name}
+                  onChange={(e) => setForm({ ...form, selected_plan_name: e.target.value })}
+                  placeholder="e.g. Standard School Plan"
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Duration (Days)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.selected_plan_duration}
+                  onChange={(e) => setForm({ ...form, selected_plan_duration: e.target.value })}
+                  placeholder="30"
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Plan Price (৳ BDT)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.selected_plan_price}
+                  onChange={(e) => setForm({ ...form, selected_plan_price: e.target.value })}
+                  placeholder="5000"
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Payment Info */}
+          <div className="bg-dark/[0.02] p-4 rounded-xl border border-dark/8 space-y-3.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-dark/50 flex items-center gap-1.5">
+              <FiCreditCard className="w-3.5 h-3.5 text-emerald-600" /> Payment Information
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Payment Method
+                </label>
+                <select
+                  value={form.payment_method}
+                  onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                >
+                  <option value="bkash">bKash</option>
+                  <option value="nagad">Nagad</option>
+                  <option value="rocket">Rocket</option>
+                  <option value="upay">Upay</option>
+                  <option value="bank">Bank Transfer</option>
+                  <option value="cash">Cash</option>
+                  <option value="cheque">Cheque</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-dark/70 mb-1">
+                  Transaction ID / Ref
+                </label>
+                <input
+                  type="text"
+                  value={form.transaction_id}
+                  onChange={(e) => setForm({ ...form, transaction_id: e.target.value })}
+                  placeholder="e.g. TXN987654321"
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Status & Activation */}
+          <div className="p-4 rounded-xl bg-tertiary/5 border border-tertiary/15 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-extrabold text-dark">Review Status</p>
+                <p className="text-[11px] text-dark/50">
+                  Mark as Reviewed/Approved or leave in Pending status
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, verified: false })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                    !form.verified
+                      ? "bg-amber-500 text-white border-transparent shadow-xs"
+                      : "bg-white text-dark/60 border-dark/10"
+                  }`}
+                >
+                  Pending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, verified: true })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                    form.verified
+                      ? "bg-emerald-600 text-white border-transparent shadow-xs"
+                      : "bg-white text-dark/60 border-dark/10"
+                  }`}
+                >
+                  Reviewed
+                </button>
+              </div>
+            </div>
+
+            {!request.verified && form.verified && (
+              <label className="flex items-center gap-2.5 pt-2 border-t border-tertiary/10 cursor-pointer text-xs font-semibold text-dark/80">
+                <input
+                  type="checkbox"
+                  checked={form.approveAndActivate}
+                  onChange={(e) => setForm({ ...form, approveAndActivate: e.target.checked })}
+                  className="w-4 h-4 text-tertiary rounded accent-tertiary"
+                />
+                <span>Automatically activate School ERP instance & generate credentials on save</span>
+              </label>
+            )}
+          </div>
+
+          {/* Modal Footer */}
+          <div className="pt-3 border-t border-dark/10 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-dark/15 text-xs font-bold text-dark/60 hover:bg-dark/5 cursor-pointer border-none bg-transparent"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-tertiary to-[#8B5CF6] text-white text-xs font-bold shadow-md hover:shadow-tertiary/25 hover:-translate-y-0.5 transition-all cursor-pointer border-none disabled:opacity-50"
+            >
+              {saving ? "Saving Changes..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Edit School ERP Instance Modal ─── */
+function EditErpSchoolModal({ conn, plansList, onSave, onClose, saving }) {
+  const [form, setForm] = useState({
+    client_id: conn.client_id,
+    client_name: conn.client_name || "",
+    domain: conn.domain || "",
+    phone: conn.client_phone || conn.phone || "",
+    status: conn.client_status || "active",
+    subscription_id: conn.subscription_id,
+    subscription_end_date: conn.subscription_end_date ? new Date(conn.subscription_end_date).toISOString().split("T")[0] : "",
+    subscription_grace_end_date: conn.subscription_grace_end_date ? new Date(conn.subscription_grace_end_date).toISOString().split("T")[0] : "",
+  });
+
+  const handleExtendDays = (days) => {
+    const base = form.subscription_end_date ? new Date(form.subscription_end_date) : new Date();
+    const currentMs = base > new Date() ? base.getTime() : new Date().getTime();
+    const newEnd = new Date(currentMs + days * 24 * 60 * 60 * 1000);
+    const newGrace = new Date(newEnd.getTime() + 7 * 24 * 60 * 60 * 1000);
+    setForm((prev) => ({
+      ...prev,
+      subscription_end_date: newEnd.toISOString().split("T")[0],
+      subscription_grace_end_date: newGrace.toISOString().split("T")[0],
+    }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.client_name.trim() || !form.domain.trim()) {
+      alert("School name and domain are required");
+      return;
+    }
+    onSave(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white border border-dark/10 rounded-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-2xl relative my-auto animate-[scaleIn_0.2s_ease-out]">
+        {/* Header */}
+        <div className="sticky top-0 z-20 flex items-center justify-between px-6 py-4 border-b border-dark/10 bg-white/95 backdrop-blur-md rounded-t-2xl">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-tertiary to-[#8B5CF6] flex items-center justify-center text-white shadow-md shadow-tertiary/20">
+              <FiServer className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-dark tracking-tight">
+                Edit School ERP Instance
+              </h3>
+              <p className="text-xs text-dark/45 font-medium">
+                {conn.client_name || conn.domain}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-dark/35 hover:text-dark hover:bg-dark/5 transition cursor-pointer border-none bg-transparent"
+          >
+            <FiX className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-dark/70 mb-1">
+              Institution / School Name *
+            </label>
+            <input
+              type="text"
+              required
+              value={form.client_name}
+              onChange={(e) => setForm({ ...form, client_name: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-dark/70 mb-1">
+                Domain Binding *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.domain}
+                onChange={(e) => setForm({ ...form, domain: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-dark/70 mb-1">
+                Phone Number
+              </label>
+              <input
+                type="text"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="+88017..."
+                className="w-full px-3 py-2 rounded-xl border border-dark/15 text-xs text-dark outline-none focus:border-tertiary"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-dark/70 mb-1">
+              Instance Status
+            </label>
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+            >
+              <option value="active">Active (Full access)</option>
+              <option value="suspended">Suspended (Access locked)</option>
+            </select>
+          </div>
+
+          {/* Subscription Dates & Quick Extend */}
+          <div className="p-4 rounded-xl bg-dark/[0.02] border border-dark/10 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-dark flex items-center gap-1.5">
+                <FiClock className="w-3.5 h-3.5 text-tertiary" /> Subscription Expiry & Extension
+              </span>
+              <span className="text-[10px] font-bold text-tertiary">
+                Plan: {conn.plan_name || "N/A"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-dark/65 mb-1">
+                  End Date
+                </label>
+                <input
+                  type="date"
+                  value={form.subscription_end_date}
+                  onChange={(e) => setForm({ ...form, subscription_end_date: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-dark/65 mb-1">
+                  Grace Period End
+                </label>
+                <input
+                  type="date"
+                  value={form.subscription_grace_end_date}
+                  onChange={(e) => setForm({ ...form, subscription_grace_end_date: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-dark/15 bg-white text-xs text-dark outline-none focus:border-tertiary"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold text-dark/50">Quick Extend:</span>
+              <button
+                type="button"
+                onClick={() => handleExtendDays(30)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-dark/10 hover:border-tertiary/40 text-[10px] font-extrabold text-dark/70 hover:text-tertiary transition cursor-pointer"
+              >
+                +30 Days
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendDays(90)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-dark/10 hover:border-tertiary/40 text-[10px] font-extrabold text-dark/70 hover:text-tertiary transition cursor-pointer"
+              >
+                +90 Days
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendDays(365)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-dark/10 hover:border-tertiary/40 text-[10px] font-extrabold text-dark/70 hover:text-tertiary transition cursor-pointer"
+              >
+                +1 Year
+              </button>
+            </div>
+          </div>
+
+          {/* Credentials Snippet */}
+          {conn.erp_api_token && (
+            <div className="p-3 rounded-xl bg-dark/5 border border-dark/10 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-dark/50">
+                  ERP API Token
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(conn.erp_api_token);
+                    alert("Token copied to clipboard!");
+                  }}
+                  className="text-[10px] font-bold text-tertiary hover:underline cursor-pointer border-none bg-transparent"
+                >
+                  Copy Token
+                </button>
+              </div>
+              <code className="text-[11px] font-mono text-dark/70 break-all select-all block bg-white px-2.5 py-1.5 rounded-lg border border-dark/8">
+                {conn.erp_api_token}
+              </code>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="pt-3 border-t border-dark/10 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-dark/60 hover:bg-dark/5 cursor-pointer border-none bg-transparent"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-tertiary to-[#8B5CF6] text-white text-xs font-bold shadow-md hover:shadow-tertiary/20 cursor-pointer border-none disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save School Changes"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

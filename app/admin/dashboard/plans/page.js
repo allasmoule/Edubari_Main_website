@@ -93,22 +93,25 @@ const PlanModal = ({ plan, defaultPlanType, onSave, onClose, saving }) => {
   const isEdit = !!plan?.id || !!plan?._id;
   const [form, setForm] = useState({
     id: plan?.id || plan?._id || undefined,
-    name: plan?.name || "",
+    name: plan?.name || plan?.plan_name || "",
+    description: plan?.description || "",
     planType: plan?.planType || plan?.plan_type || defaultPlanType || "single_teacher",
     durationDays: plan?.durationDays || plan?.duration_days || 30,
-    price: plan?.price || "",
-    oldPrice: plan?.oldPrice || plan?.old_price || "",
+    price: plan?.price !== undefined ? plan.price : "",
+    oldPrice: plan?.oldPrice ?? plan?.old_price ?? "",
+    yearlyPrice: plan?.yearlyPrice ?? plan?.yearly_price ?? (plan?.price !== undefined && plan?.price !== "" ? Number(plan.price) * 12 : ""),
+    yearlyOldPrice: plan?.yearlyOldPrice ?? plan?.yearly_old_price ?? "",
     badge: plan?.badge || "",
     popular: plan?.popular || false,
     active: plan?.active ?? plan?.is_active ?? true,
     features: plan?.features || [],
     planTier: plan?.planTier || plan?.plan_tier || "free",
-    maxStudents: plan?.maxStudents || plan?.max_students || 200,
-    maxInstructors: plan?.maxInstructors || plan?.max_instructors || 10,
-    maxBatches: plan?.maxBatches || plan?.max_batches || 1,
-    monthlyAiCredits: plan?.monthlyAiCredits || plan?.monthly_ai_credits || 0,
+    maxStudents: plan?.maxStudents ?? plan?.max_students ?? 200,
+    maxInstructors: plan?.maxInstructors ?? plan?.max_instructors ?? 10,
+    maxBatches: plan?.maxBatches ?? plan?.max_batches ?? 1,
+    monthlyAiCredits: plan?.monthlyAiCredits ?? plan?.monthly_ai_credits ?? 0,
     showBranding: plan?.showBranding ?? plan?.show_branding ?? true,
-    sortOrder: plan?.sortOrder || plan?.sort_order || 0,
+    sortOrder: plan?.sortOrder ?? plan?.sort_order ?? 0,
     featureGates: plan?.featureGates || plan?.feature_gates || {},
   });
   const [errors, setErrors] = useState({});
@@ -142,9 +145,13 @@ const PlanModal = ({ plan, defaultPlanType, onSave, onClose, saving }) => {
     onSave({
       ...plan,
       ...form,
+      name: form.name.trim(),
+      description: form.description ? form.description.trim() : "",
       planType: form.planType,
       price: Number(form.price),
-      oldPrice: form.oldPrice ? Number(form.oldPrice) : null,
+      oldPrice: form.oldPrice !== "" && form.oldPrice !== null ? Number(form.oldPrice) : null,
+      yearlyPrice: form.yearlyPrice !== "" && form.yearlyPrice !== null ? Number(form.yearlyPrice) : Number(form.price) * 12,
+      yearlyOldPrice: form.yearlyOldPrice !== "" && form.yearlyOldPrice !== null ? Number(form.yearlyOldPrice) : null,
       durationDays: days,
       duration: durationLabel,
       badge: form.badge.trim() || null,
@@ -223,6 +230,20 @@ const PlanModal = ({ plan, defaultPlanType, onSave, onClose, saving }) => {
             )}
           </div>
 
+          {/* Description */}
+          <div>
+            <label className="block text-sm font-semibold text-dark/70 mb-2">
+              Plan Description
+            </label>
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="e.g. Best suited for single coaching teachers and solo creators."
+              className="w-full px-4 py-2.5 rounded-xl border border-dark/10 bg-white/60 text-sm font-medium text-dark placeholder:text-dark/30 outline-none focus:border-tertiary/40 focus:ring-2 focus:ring-tertiary/10 transition-all duration-200 resize-none"
+            />
+          </div>
+
           {/* Duration */}
           <div>
             <label className="block text-sm font-semibold text-dark/70 mb-2">
@@ -293,6 +314,42 @@ const PlanModal = ({ plan, defaultPlanType, onSave, onClose, saving }) => {
                   <FiPercent className="w-3 h-3" /> {discountPercent}% discount
                 </p>
               )}
+            </div>
+          </div>
+
+          {/* Yearly Price Row */}
+          <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-blue-50/50 border border-blue-100/80">
+            <div>
+              <label className="block text-xs font-bold text-blue-900 mb-1.5">
+                Yearly Price (বাৎসরিক ৳) *
+              </label>
+              <div className="relative">
+                <FiDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-500/50" />
+                <input
+                  type="number"
+                  min="0"
+                  value={form.yearlyPrice}
+                  onChange={(e) => setForm({ ...form, yearlyPrice: e.target.value })}
+                  placeholder="e.g. 6000"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-blue-200 bg-white text-sm font-bold text-dark placeholder:text-dark/30 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-dark/60 mb-1.5">
+                Yearly Old Price (৳)
+              </label>
+              <div className="relative">
+                <FiDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-dark/25" />
+                <input
+                  type="number"
+                  min="0"
+                  value={form.yearlyOldPrice}
+                  onChange={(e) => setForm({ ...form, yearlyOldPrice: e.target.value })}
+                  placeholder="Optional"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-dark/10 bg-white text-sm font-medium text-dark placeholder:text-dark/30 outline-none focus:border-dark/30 transition-all"
+                />
+              </div>
             </div>
           </div>
 
@@ -674,8 +731,10 @@ export default function AdminPlansPage() {
           const errText = await response.text();
           throw new Error(`Failed to update plan: ${response.status} ${errText}`);
         }
+        const resJson = await response.json().catch(() => ({}));
+        const updated = resJson.plan || data;
 
-        setPlans((prev) => prev.map((p) => ((p.id === planId || p._id === planId) ? data : p)));
+        setPlans((prev) => prev.map((p) => ((p.id === planId || p._id === planId) ? { ...p, ...updated } : p)));
       } else {
         // Create new plan
         const { id, _id, createdAt, subscribers, revenue, ...createData } = data;
@@ -1099,11 +1158,20 @@ export default function AdminPlansPage() {
 
                     <div className="mt-4 flex items-baseline gap-2">
                       <span className="text-3xl font-black text-dark">৳{price.toLocaleString()}</span>
+                      <span className="text-xs font-bold text-dark/40">/ mo</span>
                       {oldPrice && (
                         <span className="text-sm font-semibold text-dark/30 line-through">
                           ৳{typeof oldPrice === "string" ? oldPrice.replace(/[৳,]/g, "") : oldPrice.toLocaleString()}
                         </span>
                       )}
+                    </div>
+
+                    {/* Yearly Price Display */}
+                    <div className="mt-1.5 flex items-center justify-between text-xs font-bold bg-blue-50/70 text-blue-800 px-2.5 py-1.5 rounded-xl border border-blue-100">
+                      <span>Yearly:</span>
+                      <span className="font-extrabold text-blue-900">
+                        ৳{(plan.yearlyPrice ?? plan.yearly_price ?? (price * 12)).toLocaleString()} / yr
+                      </span>
                     </div>
 
                     {/* New Tier Plan Limits Info */}
@@ -1152,6 +1220,36 @@ export default function AdminPlansPage() {
                           <FiToggleLeft className="w-6 h-6 text-dark/20" />
                         </>
                       )}
+                    </button>
+                  </div>
+
+                  {/* Prominent Action Bar */}
+                  <div className="mt-3 pt-3 border-t border-dark/5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPlan(plan);
+                        setShowModal(true);
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-tertiary/10 to-[#8B5CF6]/10 hover:from-tertiary/20 hover:to-[#8B5CF6]/20 text-tertiary text-xs font-extrabold transition-all cursor-pointer border border-tertiary/20 shadow-xs"
+                    >
+                      <FiEdit3 className="w-3.5 h-3.5 stroke-[2.5]" /> Edit Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(plan)}
+                      title="Duplicate Plan"
+                      className="p-2 rounded-xl bg-dark/4 hover:bg-dark/8 text-dark/60 hover:text-dark text-xs font-bold transition-all cursor-pointer border border-dark/5"
+                    >
+                      <FiCopy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingPlan(plan)}
+                      title="Delete Plan"
+                      className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 text-xs font-bold transition-all cursor-pointer border border-red-100"
+                    >
+                      <FiTrash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -1272,6 +1370,7 @@ export default function AdminPlansPage() {
       {/* Modals */}
       {showModal && (
         <PlanModal
+          key={editingPlan?.id || editingPlan?._id || "new-plan"}
           plan={editingPlan}
           defaultPlanType={activeView === "school_erp" ? "school_erp" : "single_teacher"}
           saving={saving}

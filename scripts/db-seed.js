@@ -39,6 +39,8 @@ const plans = require("../lib/default-plans.json").map((p) => [
   p.sort_order ?? p.sortOrder ?? 0,
   JSON.stringify(p.feature_gates || p.featureGates || {}),
   p.old_price ?? p.oldPrice ?? null,
+  p.yearly_price ?? p.yearlyPrice ?? ((p.price ?? 0) * 12),
+  p.yearly_old_price ?? p.yearlyOldPrice ?? ((p.old_price ?? p.oldPrice) ? (p.old_price ?? p.oldPrice) * 12 : null),
   p.price_label || p.priceLabel || null,
   p.duration || null,
   p.description || null,
@@ -255,9 +257,9 @@ async function seed() {
       const r = await db.query(
         `INSERT INTO plans (id, plan_name, plan_type, duration_days, max_students, max_instructors, price, features,
                             plan_tier, max_batches, monthly_ai_credits, show_branding, is_active, sort_order, feature_gates,
-                            old_price, price_label, duration, description, popular, badge)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
-         ON CONFLICT (id) DO NOTHING`,
+                            old_price, yearly_price, yearly_old_price, price_label, duration, description, popular, badge)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+         ON CONFLICT (id) DO UPDATE SET yearly_price = EXCLUDED.yearly_price, yearly_old_price = EXCLUDED.yearly_old_price`,
         p
       );
       added += r.rowCount;
