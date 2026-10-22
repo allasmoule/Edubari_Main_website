@@ -38,7 +38,7 @@ const Navigation = () => {
   };
 
   return (
-    <nav className="sticky top-0 z-50 w-full bg-white/90 backdrop-blur-md py-4 px-4 sm:px-6 md:px-12 flex items-center justify-between border-b border-gray-100 shadow-xs transition-all duration-300">
+    <nav className="sticky top-0 z-50 w-full bg-white/90 backdrop-blur-md py-3 xl:py-4 px-3 sm:px-6 lg:px-4 xl:px-8 2xl:px-12 flex items-center justify-between border-b border-gray-100 shadow-xs transition-all duration-300">
       {/* Logo Section */}
       <Link
         href="/"
@@ -48,14 +48,14 @@ const Navigation = () => {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }
         }}
-        className="z-50 shrink-0 flex items-center gap-2.5 cursor-pointer group select-none relative"
+        className="z-50 shrink-0 flex items-center gap-2 sm:gap-2.5 cursor-pointer group select-none relative"
       >
         <img
           src="/logo.png"
           alt="EduBari Logo"
-          className="h-9 sm:h-11 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-xs"
+          className="h-8 sm:h-10 xl:h-11 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-xs"
         />
-        <h1 className="text-[22px] sm:text-[26px] font-black tracking-tighter sm:group-hover:tracking-tight flex items-center transition-all duration-300">
+        <h1 className="text-[20px] sm:text-[24px] xl:text-[26px] font-black tracking-tighter sm:group-hover:tracking-tight flex items-center transition-all duration-300">
           <span className="text-dark sm:group-hover:text-tertiary transition-colors duration-300">
             Edu
           </span>
@@ -66,7 +66,7 @@ const Navigation = () => {
       </Link>
 
       {/* Desktop Navigation Links - Pill Shape */}
-      <div className="hidden lg:flex items-center px-6 py-2 rounded-full border border-gray-200 gap-6 bg-gray-50/50">
+      <div className="hidden lg:flex items-center px-3 xl:px-6 py-1.5 xl:py-2 rounded-full border border-gray-200 gap-2 lg:gap-2.5 xl:gap-5 2xl:gap-6 bg-gray-50/50 shrink-0">
         {navItems.map((item) => {
           const isActive = pathname === item.path;
 
@@ -75,7 +75,7 @@ const Navigation = () => {
               <Link
                 key={item.path}
                 href={item.path}
-                className="relative text-[14px] font-bold text-white bg-linear-to-r from-tertiary to-secondary px-5 py-2 rounded-full shadow-md hover:shadow-lg hover:shadow-tertiary/20 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300"
+                className="relative whitespace-nowrap text-[12px] xl:text-[14px] font-bold text-white bg-linear-to-r from-tertiary to-secondary px-3.5 xl:px-5 py-1.5 xl:py-2 rounded-full shadow-xs hover:shadow-md hover:shadow-tertiary/20 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 shrink-0"
               >
                 {item.label}
               </Link>
@@ -93,7 +93,7 @@ const Navigation = () => {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }
               }}
-              className={`relative text-[14px] transition-all duration-300 ${
+              className={`relative whitespace-nowrap text-[12px] xl:text-[14px] transition-all duration-300 shrink-0 ${
                 isActive
                   ? "text-secondary font-bold"
                   : "text-dark hover:text-secondary font-medium"
@@ -106,13 +106,13 @@ const Navigation = () => {
       </div>
 
       {/* Actions (Desktop & Mobile): Language Switcher + Demo */}
-      <div className="flex items-center gap-3 shrink-0 relative z-60">
+      <div className="flex items-center gap-2 xl:gap-3 shrink-0 relative z-60">
         {/* Language Switcher Button (BN / EN) */}
         <div className="flex items-center bg-gray-100 p-1 rounded-full border border-gray-200 shadow-inner">
           <button
             type="button"
             onClick={() => setLang("bn")}
-            className={`px-3 py-1 text-xs font-bold rounded-full transition-all duration-200 cursor-pointer border-none ${
+            className={`px-2.5 xl:px-3 py-1 text-[11px] xl:text-xs font-bold rounded-full transition-all duration-200 cursor-pointer border-none ${
               lang === "bn"
                 ? "bg-emerald-600 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 bg-transparent"
@@ -123,7 +123,7 @@ const Navigation = () => {
           <button
             type="button"
             onClick={() => setLang("en")}
-            className={`px-3 py-1 text-xs font-bold rounded-full transition-all duration-200 cursor-pointer border-none ${
+            className={`px-2.5 xl:px-3 py-1 text-[11px] xl:text-xs font-bold rounded-full transition-all duration-200 cursor-pointer border-none ${
               lang === "en"
                 ? "bg-indigo-600 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 bg-transparent"
@@ -134,22 +134,22 @@ const Navigation = () => {
         </div>
 
         {/* Desktop Software Demo */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-2 xl:gap-3">
           <Link
             href="https://erp.edubari.bd/"
             target="_blank"
             rel="noopener noreferrer"
-            className="relative font-bold shadow-md hover:shadow-lg group overflow-hidden rounded-full p-[2px] transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0"
+            className="relative font-bold shadow-xs hover:shadow-md group overflow-hidden rounded-full p-[2px] transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 shrink-0"
           >
             <span className="absolute inset-0 bg-linear-to-r from-tertiary via-[#A78BFA] to-secondary rounded-full opacity-70 group-hover:opacity-100 transition-opacity duration-500 animate-[spin_4s_linear_infinite]" />
-            <span className="relative z-10 flex items-center justify-center gap-2 bg-white rounded-full px-6 py-2 text-[15px] text-tertiary-dark transition-colors duration-300 group-hover:bg-primary-light">
+            <span className="relative z-10 flex items-center justify-center gap-1.5 xl:gap-2 bg-white rounded-full px-3.5 xl:px-6 py-1.5 xl:py-2 text-[12px] xl:text-[15px] whitespace-nowrap text-tertiary-dark transition-colors duration-300 group-hover:bg-primary-light">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span>
               </span>
               {t("nav.softwareDemo")}
               <svg
-                className="w-4 h-4 transform group-hover:translate-x-1 transition-transform duration-300"
+                className="w-3.5 h-3.5 xl:w-4 xl:h-4 transform group-hover:translate-x-1 transition-transform duration-300"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
