@@ -21,6 +21,7 @@ import {
   FiLayers,
   FiServer,
   FiActivity,
+  FiMonitor,
 } from "react-icons/fi";
 const navItems = [
   { path: "/admin/dashboard", label: "Dashboard", icon: FiGrid, end: true },
@@ -28,6 +29,12 @@ const navItems = [
     path: "/admin/dashboard/live-subscriptions",
     label: "Live Subscriptions",
     icon: FiActivity,
+    isLive: true,
+  },
+  {
+    path: "/admin/dashboard/website-monitor",
+    label: "Website Monitor",
+    icon: FiMonitor,
     isLive: true,
   },
   { path: "/admin/dashboard/billing", label: "Single Teacher Subscriptions", icon: FiLayers },
