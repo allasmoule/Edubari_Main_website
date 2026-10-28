@@ -1,11 +1,12 @@
 import React from "react";
-import FeatureDetailView from "@/components/Feature/FeatureDetailView";
+import TeacherPortalView from "@/components/TeacherPanel/TeacherPortalView";
 
 export const metadata = {
-  title: "Teacher Portal & Dashboard | EduBari",
-  description: "Dedicated dashboard for teachers to manage daily class routines, attendance, grades, homework, and AI generators.",
+  title: "How to Use Teacher Portal — Attendance, Marks & Question Making | EduBari",
+  description:
+    "Master the EduBari Teacher Portal: 1-click digital attendance roll call, instant exam mark entry, and AI-powered question paper generator with video tutorials.",
 };
 
 export default function TeacherPanelPage() {
-  return <FeatureDetailView slug="teacher-panel" />;
+  return <TeacherPortalView />;
 }
