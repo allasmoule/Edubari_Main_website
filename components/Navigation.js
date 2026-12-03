@@ -30,7 +30,6 @@ const Navigation = () => {
     { path: "/contact", label: t("nav.contact") },
     { path: "/work-proof", label: t("nav.workProof") },
     { path: "/payment-purchase", label: t("nav.paymentPurchase") },
-    { path: "/check-subscription", label: t("nav.checkSubscription"), isButton: true },
   ];
 
   const closeMobileMenu = () => {
