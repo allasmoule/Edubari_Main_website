@@ -77,10 +77,7 @@ export async function PATCH(request, { params }) {
         return { body: { message: "Subscription marked as reviewed (no matching plan found)", subscription: updated } };
       }
 
-      // Only School ERP schools are added from here (single-teacher sign-ups are no longer created)
-      if (plan.plan_type !== "school_erp") {
-        return { status: 400, body: { error: "Only School ERP plans can be approved here" } };
-      }
+      const resolvedClientType = plan.plan_type === "school_erp" ? "school_erp" : "single_teacher";
 
       const domain = cleanDomain(reqData.preferred_domain);
       if (!domain || domain === "n/a") {
@@ -112,8 +109,8 @@ export async function PATCH(request, { params }) {
         const erpSecret = crypto.randomBytes(32).toString("hex");
         await tx.execute(
           `INSERT INTO clients (id, client_name, domain, phone, status, client_type, erp_api_token, erp_secret)
-           VALUES (?, ?, ?, ?, 'active', 'school_erp', ?, ?)`,
-          [clientId, reqData.institution_name, domain, reqData.phone || null, erpToken, erpSecret]
+           VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
+          [clientId, reqData.institution_name, domain, reqData.phone || null, resolvedClientType, erpToken, erpSecret]
         );
         await tx.execute(
           `INSERT INTO erp_connections (id, client_id, domain, erp_api_token, connection_status)

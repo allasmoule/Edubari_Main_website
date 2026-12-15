@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile
     container_name: edubari_app_website
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - .env
     environment:
@@ -44,4 +44,4 @@ volumes:
 
 networks:
   foster_network:
-    external: true
+    driver: bridge

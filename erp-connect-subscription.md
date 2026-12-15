@@ -66,16 +66,24 @@ class EduBariSubscriptionService
     }
 
     /**
-     * Verify domain and get subscription data.
+     * Verify domain and get subscription data using HMAC-SHA256 headers
+     * (supported for both `school_erp` and `single_teacher` instances).
      * Cached for $cacheMinutes to reduce API calls.
      */
     public function verify(): array
     {
         return Cache::remember('edubari_subscription', $this->cacheMinutes * 60, function () {
-            $response = Http::timeout(10)->get("{$this->apiUrl}/api/erp/verify-domain", [
-                'token'  => $this->token,
-                'secret' => $this->secret,
-            ]);
+            $ts = (string) time();
+            $nonce = bin2hex(random_bytes(16));
+            $pathname = '/api/erp/verify-domain';
+            $sig = hash_hmac('sha256', "{$ts}.{$nonce}.GET.{$pathname}.", $this->secret);
+
+            $response = Http::timeout(10)->withHeaders([
+                'X-Edubari-Token'     => $this->token,
+                'X-Edubari-Timestamp' => $ts,
+                'X-Edubari-Nonce'     => $nonce,
+                'X-Edubari-Signature' => $sig,
+            ])->get("{$this->apiUrl}{$pathname}");
 
             if ($response->failed()) {
                 return [
@@ -391,17 +399,25 @@ class SubscriptionController extends Controller
 
         $apiUrl = rtrim(config('edubari.api_url'), '/');
 
-        // Post request to EduBari Central Verification Gateway
-        $response = Http::post("{$apiUrl}/api/subscriptions", [
-            'institutionName'      => config('app.name'),
-            'phone'                => $validated['phone'],
-            'paymentMethod'        => $validated['payment_method'],
-            'transactionId'        => $validated['transaction_id'],
-            'selectedPlanName'     => $validated['plan_name'],
-            'selectedPlanDuration' => $validated['duration_months'],
-            'selectedPlanPrice'    => $validated['price'],
-            'preferredDomain'      => request()->getHost(),
+        // Post signed gateway renewal request to EduBari Central v1 Payments API
+        // (or use /api/erp/v1/ai-credits with HMAC headers for AI credit balance & consumption).
+        $payload = json_encode([
+            'method' => $validated['payment_method'],
+            'periods' => (int) $validated['duration_months'],
+            'return_url' => url('/admin/subscription'),
         ]);
+        $ts = (string) time();
+        $nonce = bin2hex(random_bytes(16));
+        $pathname = '/api/erp/v1/payments';
+        $sig = hash_hmac('sha256', "{$ts}.{$nonce}.POST.{$pathname}.{$payload}", config('edubari.api_secret'));
+
+        $response = Http::withHeaders([
+            'Content-Type' => 'application/json',
+            'X-Edubari-Token' => config('edubari.api_token'),
+            'X-Edubari-Timestamp' => $ts,
+            'X-Edubari-Nonce' => $nonce,
+            'X-Edubari-Signature' => $sig,
+        ])->withBody($payload, 'application/json')->post("{$apiUrl}{$pathname}");
 
         if ($response->successful()) {
             return back()->with('success', 'আপনার সাবস্ক্রিপশন পেমেন্ট রিকোয়েস্ট সফলভাবে জমা হয়েছে! EduBari টীম যাচাই করে কয়েক মিনিটের মধ্যে সচল করে দিবে।');

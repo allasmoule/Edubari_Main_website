@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { queryOne, isUniqueViolation } from "@/lib/db";
-import { createAiPurchaseRequest, updatePurchaseRequestStatus, getAiPackages } from "@/lib/ai-database";
+import Stripe from "stripe";
+import { getAiPackages } from "@/lib/ai-database";
+import { creditOnce } from "@/lib/ai-checkout-credit";
 import { getAdmin } from "@/lib/auth";
 import { cleanDomain, safeRedirectUrl, withParams } from "@/lib/safe-redirect";
-import { sendPaymentNotificationEmail } from "@/lib/email";
+import { resolveTrustedClientDomain } from "@/lib/trusted-client";
 
 /**
  * AI credit payment callbacks.
@@ -23,48 +24,6 @@ function validWebhookSignature(rawBody, signature) {
   const a = Buffer.from(String(signature).toLowerCase());
   const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-/** Credit a domain once per transaction ID (repeat calls return the earlier result) */
-async function creditOnce({ domain, pkg, transactionId, paymentMethod, userName, userPhone }) {
-  const existing = await queryOne("SELECT id, status FROM ai_purchase_requests WHERE transaction_id = ?", [transactionId]);
-  if (existing) return { duplicate: true, request: existing };
-  let req;
-  try {
-    req = await createAiPurchaseRequest({
-      domain,
-      userName: userName || "Automated Gateway",
-      userPhone: userPhone || "N/A",
-      packageId: pkg.id,
-      packageName: pkg.name,
-      credits: pkg.credits,
-      price: pkg.price,
-      currency: pkg.currency || "BDT",
-      paymentMethod,
-      transactionId,
-      status: "pending",
-    });
-  } catch (error) {
-    // Two deliveries of the same webhook at once: the unique transaction_id lets only one through
-    if (!isUniqueViolation(error)) throw error;
-    const winner = await queryOne("SELECT id, status FROM ai_purchase_requests WHERE transaction_id = ?", [transactionId]);
-    return { duplicate: true, request: winner };
-  }
-  await updatePurchaseRequestStatus(req.id, "approved");
-
-  sendPaymentNotificationEmail({
-    invoice: req.id,
-    trxId: transactionId,
-    method: paymentMethod,
-    amount: pkg.price,
-    domain,
-    planName: `${pkg.name} (${pkg.credits} AI Credits)`,
-    status: "approved",
-  }).catch((mailErr) => {
-    console.error("AI payment callback email error:", mailErr.message);
-  });
-
-  return { duplicate: false, request: { ...req, status: "approved" } };
 }
 
 export async function POST(request) {
@@ -113,16 +72,17 @@ export async function POST(request) {
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const sessionId = searchParams.get("session_id");
-  // Only ever send the customer to a trusted site (their own domain or this website)
+  const requestedTrustedDomain = await resolveTrustedClientDomain(searchParams.get("domain"));
+  // Only ever send the customer to a registered client site or this website
   const fallback = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-  const redirectBase = safeRedirectUrl(searchParams.get("redirect_url"), { domain: searchParams.get("domain") }) || fallback;
+  const redirectBase = safeRedirectUrl(searchParams.get("redirect_url"), { domain: requestedTrustedDomain }) || fallback;
 
   if (!sessionId || !process.env.STRIPE_SECRET_KEY) {
     return NextResponse.redirect(withParams(redirectBase, { payment: "failed" }));
   }
 
   try {
-    const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     const domain = cleanDomain(session.metadata?.domain);
     const packageId = session.metadata?.package_id;
@@ -142,7 +102,8 @@ export async function GET(request) {
       userPhone: session.customer_details?.phone || "N/A",
     });
 
-    const successBase = safeRedirectUrl(searchParams.get("redirect_url"), { domain }) || fallback;
+    const trustedDomain = await resolveTrustedClientDomain(domain);
+    const successBase = safeRedirectUrl(searchParams.get("redirect_url"), { domain: trustedDomain }) || fallback;
     return NextResponse.redirect(withParams(successBase, { payment: "success", txn_id: sessionId, credits_added: pkg.credits }));
   } catch (error) {
     console.error("Error processing Stripe success callback:", error.message);

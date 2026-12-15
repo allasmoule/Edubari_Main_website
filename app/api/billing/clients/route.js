@@ -55,7 +55,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Selected pricing plan not found" }, { status: 404 });
     }
 
-    const resolvedType = client_type || "school_erp";
+    const resolvedType = client_type || plan.plan_type || "single_teacher";
 
     // Auto-generate 64-character hex ERP credentials for all clients
     const erpToken = crypto.randomBytes(32).toString("hex");

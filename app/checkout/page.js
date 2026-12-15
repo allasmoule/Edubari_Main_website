@@ -13,15 +13,13 @@ import {
   FiCheckCircle
 } from "react-icons/fi";
 
-const HARDCODED_GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbw1mIEzNBLv6YLZpYwhewI5S7MITs1a8BYqId3QQhk30rn6VAN5sbYc8zOZ3cctoiJu/exec";
-
 function CheckoutContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
   // URL Params
   const domain = searchParams.get("domain") || "demo.edubari.bd";
-  const packageId = searchParams.get("package_id") || "pkg_pro";
+  const packageId = searchParams.get("package_id") || "b0000000-0000-0000-0000-000000000002";
   const redirectUrl = searchParams.get("redirect_url") || "https://lms.edubari.bd/student/ai-tutor";
 
   // State
@@ -34,11 +32,15 @@ function CheckoutContent() {
     phone: "",
     email: "",
     address: "",
+    paymentMethod: "bkash",
+    transactionId: "",
   });
 
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submittedTxnId, setSubmittedTxnId] = useState("");
 
   const safeRedirectUrl = (() => {
     try {
@@ -54,29 +56,31 @@ function CheckoutContent() {
   })();
 
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/ai-packages");
-      if (res.ok) {
-        const data = await res.json();
-        setPackages(data);
-        const matched = data.find((p) => p.id === packageId);
-        if (matched) {
-          setSelectedPkg(matched);
-        } else if (data.length > 0) {
-          setSelectedPkg(data[0]);
+    let cancelled = false;
+    const loadPackages = async () => {
+      try {
+        const res = await fetch("/api/ai-packages");
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setPackages(data);
+          const matched = data.find((p) => p.id === packageId);
+          if (matched) {
+            setSelectedPkg(matched);
+          } else if (data.length > 0) {
+            setSelectedPkg(data[0]);
+          }
         }
+      } catch (err) {
+        console.error("Error fetching packages:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err) {
-      console.error("Error fetching packages:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    loadPackages();
+    return () => {
+      cancelled = true;
+    };
+  }, [packageId]);
 
   const handleInputChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -94,10 +98,11 @@ function CheckoutContent() {
     if (!formData.name.trim()) newErrors.name = "Full Name is required";
     if (!formData.phone.trim()) newErrors.phone = "Phone number is required";
     if (!formData.email.trim()) newErrors.email = "Email address is required";
+    if (!formData.transactionId.trim()) newErrors.transactionId = "Transaction ID is required";
     return newErrors;
   };
 
-  // Submit Order Form (Direct Order - No Payment)
+  // Submit AI Credit Purchase Order
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
     const valErrors = validate();
@@ -107,49 +112,32 @@ function CheckoutContent() {
     }
 
     setSubmitting(true);
+    setSubmitError("");
     try {
-      const payload = {
-        institutionName: domain,
-        fullName: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        preferredDomain: domain,
-        address: formData.address || "N/A",
-        paymentMethod: "Direct Order (No Payment)",
-        transactionId: "N/A",
-        selectedPlanId: selectedPkg.id,
-        selectedPlanName: selectedPkg.name,
-        selectedPlanDuration: `${selectedPkg.validityDays || 30} Days (${selectedPkg.credits || 0} AI Credits)`,
-        selectedPlanPrice: Number(selectedPkg.price || 0),
-        submittedAt: new Date().toISOString(),
-      };
-
-      // 1. Submit to Subscriptions API (which saves & posts to Google Sheets)
-      fetch("/api/subscriptions", {
+      const txnId = formData.transactionId.trim();
+      const res = await fetch("/api/ai-purchases", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }).catch(err => console.warn("Subscriptions post:", err));
-
-      // 2. Direct client-side push to Google Sheets Web App
-      const sheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_WEBAPP_URL || HARDCODED_GOOGLE_SHEET_URL;
-      
-      const formDataEncoded = new URLSearchParams();
-      Object.entries(payload).forEach(([key, value]) => {
-        formDataEncoded.append(key, value);
+        body: JSON.stringify({
+          domain,
+          packageId: selectedPkg.id,
+          userName: formData.name.trim(),
+          userPhone: formData.phone.trim(),
+          email: formData.email.trim(),
+          paymentMethod: formData.paymentMethod,
+          transactionId: txnId,
+        }),
       });
-      formDataEncoded.append("data", JSON.stringify(payload));
 
-      fetch(sheetUrl, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: formDataEncoded.toString(),
-      }).catch(err => console.warn("Google sheet client post:", err));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to submit AI credit order.");
+      }
 
+      setSubmittedTxnId(txnId);
       setIsSuccess(true);
     } catch (err) {
-      alert(`Error: ${err.message}`);
+      setSubmitError(err.message || "Failed to submit order.");
     } finally {
       setSubmitting(false);
     }
@@ -190,7 +178,16 @@ function CheckoutContent() {
 
           <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
             <button
-              onClick={() => window.location.href = safeRedirectUrl}
+              onClick={() => {
+                try {
+                  const target = new URL(safeRedirectUrl, window.location.origin);
+                  target.searchParams.set("payment", "pending");
+                  if (submittedTxnId) target.searchParams.set("txn_id", submittedTxnId);
+                  window.location.href = target.toString();
+                } catch {
+                  window.location.href = safeRedirectUrl;
+                }
+              }}
               className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-tertiary text-white font-extrabold text-xs uppercase tracking-wider hover:bg-tertiary-dark transition-all cursor-pointer border-none shadow-md"
             >
               Return to LMS
@@ -215,7 +212,7 @@ function CheckoutContent() {
       <div className="relative z-10 max-w-4xl mx-auto">
         {/* Back Link */}
         <button
-          onClick={() => router.push(redirectUrl)}
+          onClick={() => { window.location.href = safeRedirectUrl; }}
           className="inline-flex items-center gap-2 text-xs font-bold text-dark/50 hover:text-dark transition-colors mb-6 border-none bg-transparent cursor-pointer"
         >
           <FiArrowLeft className="h-4 w-4" /> Cancel & Return to LMS
@@ -273,11 +270,17 @@ function CheckoutContent() {
           <div className="md:col-span-7 bg-white/80 backdrop-blur-md rounded-3xl border border-dark/10 shadow-sm overflow-hidden">
             <div className="bg-linear-to-r from-tertiary to-[#8B5CF6] px-6 py-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2 m-0">
-                <FiPackage className="h-4 w-4" /> Order Details Form (পেমেন্ট লাগবে না)
+                <FiPackage className="h-4 w-4" /> AI Credits Payment Details
               </h3>
             </div>
 
             <div className="p-6">
+              {submitError && (
+                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 flex items-center gap-2">
+                  <FiAlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
               <form onSubmit={handleSubmitOrder} className="space-y-4">
                 <div>
                   <label className="block text-[10px] font-extrabold uppercase tracking-widest text-dark/50 mb-1">
@@ -326,6 +329,37 @@ function CheckoutContent() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-dark/50 mb-1">
+                      Payment Method <span className="text-red-400">*</span>
+                    </label>
+                    <select
+                      value={formData.paymentMethod}
+                      onChange={(e) => handleInputChange("paymentMethod", e.target.value)}
+                      className={`${inputBase} border-dark/10`}
+                    >
+                      <option value="bkash">bKash</option>
+                      <option value="nagad">Nagad</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-dark/50 mb-1">
+                      Transaction ID (TrxID) <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. 9A7B6C5D4E"
+                      value={formData.transactionId}
+                      onChange={(e) => handleInputChange("transactionId", e.target.value)}
+                      className={`${inputBase} ${errors.transactionId ? "border-red-400" : "border-dark/10"}`}
+                    />
+                    {errors.transactionId && <p className="text-3xs text-red-500 font-bold mt-1">{errors.transactionId}</p>}
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[10px] font-extrabold uppercase tracking-widest text-dark/50 mb-1">
                     Address / District (ঠিকানা)
@@ -341,7 +375,7 @@ function CheckoutContent() {
 
                 <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-3.5 text-xs text-blue-700 leading-relaxed flex items-center gap-2 font-medium">
                   <FiInfo className="h-4 w-4 shrink-0 text-blue-500" />
-                  অর্ডার কনফার্ম করার জন্য কোনো পেমেন্ট লাগবে না। অর্ডার সাবমিট করলে আমাদের টিম সরাসরি আপনার সাথে যোগাযোগ করবে।
+                  অর্ডার সাবমিট করার পর আমাদের টিম আপনার Transaction ID যাচাই করে ডোমেইনে AI ক্রেডিট যোগ করে দিবে।
                 </div>
 
                 <button

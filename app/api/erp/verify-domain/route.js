@@ -26,7 +26,7 @@ export async function GET(request) {
       if (auth.response) return auth.response;
       client = auth.client;
       token = client.erp_api_token;
-    } else {
+    } else if (process.env.ALLOW_LEGACY_QUERY_SECRET === "true") {
       const { searchParams } = new URL(request.url);
       token = searchParams.get("token");
       const secret = searchParams.get("secret");
@@ -37,6 +37,8 @@ export async function GET(request) {
       if (!client || !sameSecret(secret, client.erp_secret)) {
         return NextResponse.json({ error: "Invalid API credentials." }, { status: 403 });
       }
+    } else {
+      return NextResponse.json({ error: "Missing ERP HMAC signature headers" }, { status: 401 });
     }
 
     if (client.status === "suspended") {
