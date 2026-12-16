@@ -5,57 +5,176 @@ import { requireAdmin } from "@/lib/auth";
 /**
  * Website Live Monitor API
  *
- * Fetches all active clients and performs parallel health checks against
- * their domains. Returns status info sorted with errors/down sites first.
+ * Fetches all clients with domains and performs bounded-concurrency health checks.
+ * Returns status info sorted with down/error sites first.
  */
 
 const HEALTH_CHECK_TIMEOUT = 10_000; // 10 seconds
+const CONCURRENCY_LIMIT = 10;
+const USER_AGENT =
+  "Mozilla/5.0 (compatible; EduBari-Monitor/1.0; +https://edubari.bd)";
 
-async function checkSiteHealth(domain) {
-  const url = `https://${domain}`;
+function normalizeDomain(rawDomain) {
+  const raw = String(rawDomain || "").trim();
+  const explicitHttp = /^http:\/\//i.test(raw);
+  const stripped = raw
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .trim()
+    .toLowerCase();
+  return { domain: stripped, explicitHttp };
+}
+
+function isFrameAllowed(headers) {
+  const xfo = (headers.get("x-frame-options") || "").trim().toLowerCase();
+  if (xfo === "deny" || xfo === "sameorigin") return false;
+
+  const csp = (headers.get("content-security-policy") || "").toLowerCase();
+  const match = csp.match(/frame-ancestors\s+([^;]+)/);
+  if (match) {
+    const sources = match[1].trim().split(/\s+/);
+    if (!sources.includes("*")) return false;
+  }
+  return true;
+}
+
+async function probeUrl(url, method) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), HEALTH_CHECK_TIMEOUT);
   const start = Date.now();
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), HEALTH_CHECK_TIMEOUT);
-
     const res = await fetch(url, {
-      method: "HEAD",
+      method,
       signal: controller.signal,
       redirect: "follow",
+      cache: "no-store",
       headers: {
-        "User-Agent": "EduBari-Monitor/1.0",
+        "User-Agent": USER_AGENT,
+        Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
       },
     });
-
-    clearTimeout(timeoutId);
     const responseTime = Date.now() - start;
-    const statusCode = res.status;
-
-    let status = "online";
-    if (statusCode >= 500) {
-      status = "error";
-    } else if (statusCode >= 400 && statusCode < 500) {
-      status = "error";
-    } else if (responseTime > 5000) {
-      status = "slow";
-    }
-
+    // Drain/cancel body promptly on GET so sockets are released immediately
+    await res.body?.cancel().catch(() => {});
     return {
-      status,
-      statusCode,
+      ok: true,
+      statusCode: res.status,
       responseTime,
-      error: null,
+      frameable: isFrameAllowed(res.headers),
     };
   } catch (err) {
-    const responseTime = Date.now() - start;
     return {
+      ok: false,
+      responseTime: Date.now() - start,
+      isAbort: err?.name === "AbortError",
+      error:
+        err?.name === "AbortError"
+          ? "Timeout (10s)"
+          : err?.cause?.code || err?.message || "Connection failed",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function checkSingleUrl(url) {
+  let probe = await probeUrl(url, "HEAD");
+
+  // Many servers/CDNs reject HEAD with 400/403/405/501 even when GET returns 200
+  if (probe.ok && [400, 403, 405, 501].includes(probe.statusCode)) {
+    const getProbe = await probeUrl(url, "GET");
+    if (getProbe.ok) probe = getProbe;
+  }
+
+  return probe;
+}
+
+async function checkSiteHealth(rawDomain) {
+  const { domain, explicitHttp } = normalizeDomain(rawDomain);
+  if (!domain) {
+    return {
+      domain: "",
+      url: "",
       status: "down",
       statusCode: null,
-      responseTime,
-      error: err.name === "AbortError" ? "Timeout (10s)" : (err.message || "Connection failed"),
+      responseTime: 0,
+      frameable: false,
+      error: "Invalid domain",
     };
   }
+
+  const primaryUrl = `${explicitHttp ? "http" : "https"}://${domain}`;
+  let resolvedUrl = primaryUrl;
+  let probe = await checkSingleUrl(primaryUrl);
+
+  // If HTTPS fails for a non-timeout reason (e.g. SSL not yet configured), try HTTP fallback
+  if (!probe.ok && !explicitHttp && !probe.isAbort) {
+    const httpUrl = `http://${domain}`;
+    const httpProbe = await checkSingleUrl(httpUrl);
+    if (httpProbe.ok) {
+      probe = httpProbe;
+      resolvedUrl = httpUrl;
+    }
+  }
+
+  if (!probe.ok) {
+    return {
+      domain,
+      url: resolvedUrl,
+      status: "down",
+      statusCode: null,
+      responseTime: probe.responseTime,
+      frameable: false,
+      error: probe.error,
+    };
+  }
+
+  const { statusCode, responseTime, frameable } = probe;
+  let status = "online";
+  if (statusCode >= 400) {
+    status = "error";
+  } else if (responseTime > 5000) {
+    status = "slow";
+  }
+
+  return {
+    domain,
+    url: resolvedUrl,
+    status,
+    statusCode,
+    responseTime,
+    frameable,
+    error: null,
+  };
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let index = 0;
+
+  async function worker() {
+    while (index < items.length) {
+      const current = index++;
+      try {
+        results[current] = await fn(items[current], current);
+      } catch (err) {
+        results[current] = {
+          domain: normalizeDomain(items[current]?.domain).domain,
+          url: `https://${normalizeDomain(items[current]?.domain).domain}`,
+          status: "down",
+          statusCode: null,
+          responseTime: 0,
+          frameable: false,
+          error: err?.message || "Check failed",
+        };
+      }
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, worker);
+  await Promise.all(workers);
+  return results;
 }
 
 export async function GET(request) {
@@ -63,10 +182,7 @@ export async function GET(request) {
   if (auth.response) return auth.response;
 
   try {
-    // Fetch clients with active status
-    const clients = await query(
-      "SELECT id, client_name, domain, phone, logo_url, status, division, district, upazila FROM clients ORDER BY created_at DESC"
-    );
+    const clients = await query("SELECT * FROM clients ORDER BY created_at DESC");
 
     if (!clients || clients.length === 0) {
       return NextResponse.json({
@@ -76,42 +192,34 @@ export async function GET(request) {
       });
     }
 
-    // Filter only clients that have a domain
-    const validClients = clients.filter((c) => c.domain && c.domain.trim());
-
-    // Perform parallel health checks for all domains
-    const healthChecks = await Promise.allSettled(
-      validClients.map((client) => checkSiteHealth(client.domain))
+    const validClients = clients.filter((c) => c.domain && String(c.domain).trim());
+    const healthResults = await mapWithConcurrency(
+      validClients,
+      CONCURRENCY_LIMIT,
+      (client) => checkSiteHealth(client.domain)
     );
 
-    // Merge client info with health check results
     const sites = validClients.map((client, idx) => {
-      const result = healthChecks[idx];
-      const health =
-        result.status === "fulfilled"
-          ? result.value
-          : { status: "down", statusCode: null, responseTime: 0, error: "Check failed" };
-
+      const health = healthResults[idx];
       return {
         id: client.id,
         name: client.client_name,
-        domain: client.domain,
-        url: `https://${client.domain}`,
+        domain: health.domain || client.domain,
+        url: health.url || `https://${client.domain}`,
         phone: client.phone || null,
         logoUrl: client.logo_url || null,
         clientStatus: client.status,
         division: client.division || null,
         district: client.district || null,
         upazila: client.upazila || null,
-        // Health check results
         siteStatus: health.status,
         statusCode: health.statusCode,
         responseTime: health.responseTime,
+        frameable: health.frameable,
         error: health.error,
       };
     });
 
-    // Sort: down first, then errors, then slow, then online
     const statusPriority = { down: 0, error: 1, slow: 2, online: 3 };
     sites.sort((a, b) => {
       const pa = statusPriority[a.siteStatus] ?? 4;
@@ -120,7 +228,6 @@ export async function GET(request) {
       return (a.responseTime || 0) - (b.responseTime || 0);
     });
 
-    // Compute summary
     const summary = {
       total: sites.length,
       online: sites.filter((s) => s.siteStatus === "online").length,

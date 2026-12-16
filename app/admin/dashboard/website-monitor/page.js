@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   FiActivity,
   FiAlertCircle,
@@ -53,6 +54,7 @@ const statusConfig = {
     text: "text-emerald-700",
     badgeBg: "bg-emerald-100",
     badgeText: "text-emerald-800",
+    badgeBorder: "border-emerald-200",
     dotColor: "bg-emerald-500",
     glowClass: "",
   },
@@ -67,6 +69,7 @@ const statusConfig = {
     text: "text-rose-700",
     badgeBg: "bg-rose-100",
     badgeText: "text-rose-800",
+    badgeBorder: "border-rose-200",
     dotColor: "bg-rose-500",
     glowClass: "shadow-[0_0_20px_rgba(244,63,94,0.3)]",
   },
@@ -81,6 +84,7 @@ const statusConfig = {
     text: "text-amber-700",
     badgeBg: "bg-amber-100",
     badgeText: "text-amber-800",
+    badgeBorder: "border-amber-200",
     dotColor: "bg-amber-500",
     glowClass: "shadow-[0_0_15px_rgba(245,158,11,0.25)]",
   },
@@ -95,12 +99,14 @@ const statusConfig = {
     text: "text-orange-700",
     badgeBg: "bg-orange-100",
     badgeText: "text-orange-800",
+    badgeBorder: "border-orange-200",
     dotColor: "bg-orange-500",
     glowClass: "",
   },
 };
 
 export default function WebsiteMonitorPage() {
+  const router = useRouter();
   const [sites, setSites] = useState([]);
   const [summary, setSummary] = useState({
     total: 0,
@@ -123,35 +129,74 @@ export default function WebsiteMonitorPage() {
   const countdownRef = useRef(null);
   const refreshTimerRef = useRef(null);
 
-  // Fetch data from API
-  const fetchMonitorData = useCallback(async (showCheckingState = true) => {
-    if (showCheckingState) setChecking(true);
+  const requestMonitorData = useCallback(async () => {
+    const res = await fetch("/api/admin/website-monitor", {
+      cache: "no-store",
+    });
+    if (res.status === 401) {
+      router.replace("/admin/login");
+      return null;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to load monitor data");
+    }
+    return data;
+  }, [router]);
+
+  const applyMonitorData = useCallback((data) => {
+    if (!data) return;
+    setSites(data.sites || []);
+    setSummary(
+      data.summary || { total: 0, online: 0, down: 0, slow: 0, error: 0 }
+    );
+    setLastCheckedAt(data.checkedAt || new Date().toISOString());
+    setError("");
+    setIframeKey((prev) => prev + 1);
+    setCountdown(REFRESH_INTERVAL);
+  }, []);
+
+  // Manual or interval refresh
+  const fetchMonitorData = useCallback(async () => {
+    setChecking(true);
     try {
-      const res = await fetch("/api/admin/website-monitor", {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error("Failed to load monitor data");
-      const data = await res.json();
-      setSites(data.sites || []);
-      setSummary(
-        data.summary || { total: 0, online: 0, down: 0, slow: 0, error: 0 }
-      );
-      setLastCheckedAt(data.checkedAt || new Date().toISOString());
-      setError("");
-      setIframeKey((prev) => prev + 1); // Force iframe reload
-      setCountdown(REFRESH_INTERVAL);
+      const data = await requestMonitorData();
+      applyMonitorData(data);
     } catch (err) {
       setError(err.message || "Something went wrong");
     } finally {
       setLoading(false);
       setChecking(false);
     }
-  }, []);
+  }, [requestMonitorData, applyMonitorData]);
 
   // Initial load
   useEffect(() => {
-    fetchMonitorData(false);
-  }, [fetchMonitorData]);
+    let cancelled = false;
+    requestMonitorData()
+      .then((data) => {
+        if (!cancelled) applyMonitorData(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Something went wrong");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestMonitorData, applyMonitorData]);
+
+  // Close expanded modal on Escape
+  useEffect(() => {
+    if (!expandedCard) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setExpandedCard(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expandedCard]);
 
   // Auto-refresh every 5 minutes
   useEffect(() => {
@@ -161,7 +206,7 @@ export default function WebsiteMonitorPage() {
     }
 
     refreshTimerRef.current = setInterval(() => {
-      fetchMonitorData(true);
+      fetchMonitorData();
     }, REFRESH_INTERVAL * 1000);
 
     return () => {
@@ -199,7 +244,7 @@ export default function WebsiteMonitorPage() {
   const filteredSites = sites.filter((site) => {
     if (statusFilter !== "all" && site.siteStatus !== statusFilter) return false;
     if (search) {
-      const text = `${site.name} ${site.domain} ${site.division || ""} ${site.district || ""}`.toLowerCase();
+      const text = `${site.name || ""} ${site.domain || ""} ${site.division || ""} ${site.district || ""}`.toLowerCase();
       if (!text.includes(search.toLowerCase())) return false;
     }
     return true;
@@ -278,7 +323,7 @@ export default function WebsiteMonitorPage() {
           {/* Manual Refresh */}
           <button
             type="button"
-            onClick={() => fetchMonitorData(true)}
+            onClick={fetchMonitorData}
             disabled={checking}
             className="px-3 py-2 rounded-xl bg-gradient-to-r from-tertiary to-[#8B5CF6] text-white text-xs font-bold shadow-md hover:shadow-tertiary/20 hover:-translate-y-0.5 transition cursor-pointer inline-flex items-center gap-1.5 border-none disabled:opacity-50"
           >
@@ -487,10 +532,10 @@ export default function WebsiteMonitorPage() {
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     </div>
                     {/* URL Bar */}
-                    <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1 bg-white rounded-lg border border-dark/10 mx-1">
+                    <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1 bg-white rounded-lg border border-dark/10 mx-1 min-w-0">
                       <FiGlobe className="w-3 h-3 text-dark/30 shrink-0" />
                       <span className="text-[10px] text-dark/60 font-mono truncate">
-                        https://{site.domain}
+                        {site.url}
                       </span>
                     </div>
                     {/* External Link */}
@@ -537,6 +582,25 @@ export default function WebsiteMonitorPage() {
                           {site.error || `HTTP ${site.statusCode}`}
                         </p>
                       </div>
+                    ) : site.frameable === false ? (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50 px-4 text-center">
+                        <StatusIcon className={`w-8 h-8 ${config.text}`} />
+                        <p className="text-xs font-extrabold text-dark">
+                          সাইট সচল আছে (HTTP {site.statusCode})
+                        </p>
+                        <p className="text-[11px] text-dark/55">
+                          এই ডোমেইনে iframe প্রিভিউ ব্লক করা আছে
+                        </p>
+                        <a
+                          href={site.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary text-white text-[11px] font-bold hover:opacity-90 transition"
+                        >
+                          <FiExternalLink className="w-3 h-3" />
+                          নতুন ট্যাবে খুলুন
+                        </a>
+                      </div>
                     ) : (
                       <>
                         <iframe
@@ -550,7 +614,7 @@ export default function WebsiteMonitorPage() {
                             width: "285%",
                             height: "285%",
                           }}
-                          sandbox="allow-same-origin allow-scripts"
+                          sandbox="allow-same-origin allow-scripts allow-forms"
                           loading="lazy"
                         />
                         {/* Overlay to prevent interactions */}
@@ -583,7 +647,7 @@ export default function WebsiteMonitorPage() {
 
                     {/* Status Badge */}
                     <span
-                      className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${config.badgeBg} ${config.badgeText} border border-${config.color}-200`}
+                      className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${config.badgeBg} ${config.badgeText} border ${config.badgeBorder}`}
                     >
                       <span
                         className={`w-2 h-2 rounded-full ${config.dotColor} ${
@@ -647,7 +711,7 @@ export default function WebsiteMonitorPage() {
 
       {/* ── Expanded Card Modal (Full iframe) ── */}
       {expandedSite && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
+        <div className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden animate-[scaleIn_0.2s_ease-out]">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-5 py-3 border-b border-dark/10 bg-dark/[0.02]">
@@ -660,7 +724,7 @@ export default function WebsiteMonitorPage() {
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-white rounded-lg border border-dark/10 min-w-0">
                   <FiGlobe className="w-3.5 h-3.5 text-dark/30 shrink-0" />
                   <span className="text-xs text-dark/70 font-mono truncate">
-                    https://{expandedSite.domain}
+                    {expandedSite.url}
                   </span>
                 </div>
                 <span
@@ -706,13 +770,32 @@ export default function WebsiteMonitorPage() {
                     {expandedSite.error || `HTTP ${expandedSite.statusCode}`}
                   </p>
                 </div>
+              ) : expandedSite.frameable === false ? (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center">
+                  <FiGlobe className="w-14 h-14 text-tertiary" />
+                  <p className="text-lg font-extrabold text-dark">
+                    সাইটটি অনলাইন আছে (HTTP {expandedSite.statusCode})
+                  </p>
+                  <p className="text-sm text-dark/55 max-w-md">
+                    সিকিউরিটি পলিসি (X-Frame-Options / CSP) থাকার কারণে এই সাইটটি iframe-এ প্রিভিউ দেখানো যাচ্ছে না।
+                  </p>
+                  <a
+                    href={expandedSite.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-tertiary text-white text-sm font-bold hover:opacity-90 transition"
+                  >
+                    <FiExternalLink className="w-4 h-4" />
+                    নতুন ট্যাবে সাইট দেখুন
+                  </a>
+                </div>
               ) : (
                 <iframe
                   src={expandedSite.url}
                   title={`Full preview of ${expandedSite.name}`}
                   className="w-full h-full border-0"
                   style={{ minHeight: "500px" }}
-                  sandbox="allow-same-origin allow-scripts"
+                  sandbox="allow-same-origin allow-scripts allow-forms"
                 />
               )}
             </div>
@@ -749,38 +832,6 @@ export default function WebsiteMonitorPage() {
           </div>
         </div>
       )}
-
-      {/* ── Custom Animations ── */}
-      <style jsx>{`
-        @keyframes fadeInUp {
-          from {
-            opacity: 0;
-            transform: translateY(15px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        @keyframes scaleIn {
-          from {
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-        @keyframes shimmer {
-          0% {
-            transform: translateX(-100%);
-          }
-          100% {
-            transform: translateX(100%);
-          }
-        }
-      `}</style>
     </div>
   );
 }
