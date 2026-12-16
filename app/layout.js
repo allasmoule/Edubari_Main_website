@@ -1,11 +1,4 @@
-import { Raleway } from "next/font/google";
 import "./globals.css";
-
-const raleway = Raleway({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 export const metadata = {
   title: "EduBari | Smart Digital Learning Platform",
@@ -27,7 +20,20 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${raleway.className} min-h-screen bg-white text-dark antialiased`} suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700&display=swap"
+        />
+      </head>
+      <body
+        className="min-h-screen bg-white text-dark antialiased"
+        style={{ fontFamily: 'var(--font-family-base)' }}
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>

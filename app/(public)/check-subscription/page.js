@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   FiSearch,
   FiGlobe,
@@ -23,11 +24,13 @@ const formatDateTime = (value) => {
   });
 };
 
-export default function CheckSubscriptionPage() {
+function CheckSubscriptionContent() {
+  const searchParams = useSearchParams();
+  const initialDomainParam = (searchParams?.get("domain") || "").trim().toLowerCase();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialDomainParam);
   const [sortBy, setSortBy] = useState("name_asc");
   const [selectedClient, setSelectedClient] = useState(null);
   const [now, setNow] = useState(new Date());
@@ -47,7 +50,12 @@ export default function CheckSubscriptionPage() {
         const res = await fetch("/api/public/clients");
         if (!res.ok) throw new Error("Failed to load institution directory.");
         const data = await res.json();
-        setClients(Array.isArray(data) ? data : []);
+        const list = Array.isArray(data) ? data : [];
+        setClients(list);
+        if (initialDomainParam) {
+          const exact = list.find((c) => String(c?.domain || "").toLowerCase() === initialDomainParam);
+          if (exact) setSelectedClient(exact);
+        }
       } catch (err) {
         console.error(err);
         setError("Unable to retrieve subscriptions. Please try again later.");
@@ -56,7 +64,7 @@ export default function CheckSubscriptionPage() {
       }
     }
     loadClients();
-  }, []);
+  }, [initialDomainParam]);
 
   // Filter & Sort clients based on search query and sort state
   const filteredAndSortedClients = React.useMemo(() => {
@@ -404,5 +412,13 @@ export default function CheckSubscriptionPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function CheckSubscriptionPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-dark/45 text-sm font-semibold">Loading subscriptions...</div>}>
+      <CheckSubscriptionContent />
+    </Suspense>
   );
 }

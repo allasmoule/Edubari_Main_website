@@ -70,7 +70,7 @@ export default function AdminBillingPage() {
 
   // Form Field States
   // Client Form
-  const [clientForm, setClientForm] = useState({ client_name: "", domain: "", status: "active", phone: "", plan_id: "", logo_url: "" });
+  const [clientForm, setClientForm] = useState({ client_name: "", domain: "", status: "active", phone: "", plan_id: "", logo_url: "", client_type: "single_teacher" });
   // Plan Form
   const [planForm, setPlanForm] = useState({
     plan_name: "",
@@ -126,7 +126,13 @@ export default function AdminBillingPage() {
   }, []);
 
   useEffect(() => {
-    fetchData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchData]);
 
   // Client CRUD Handlers
@@ -342,7 +348,7 @@ export default function AdminBillingPage() {
                 type="button"
                 onClick={() => {
                   setSelectedClient(null);
-                  setClientForm({ client_name: "", domain: "", status: "active", phone: "", plan_id: plans[0]?.id || "", logo_url: "" });
+                  setClientForm({ client_name: "", domain: "", status: "active", phone: "", plan_id: plans[0]?.id || "", logo_url: "", client_type: "single_teacher" });
                   setClientModalOpen(true);
                 }}
                 className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-tertiary to-[#8B5CF6] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer inline-flex items-center gap-2 border-none"

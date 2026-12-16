@@ -111,12 +111,21 @@ export async function PATCH(request, { params }) {
         updates.push("selected_plan_price = ?");
         values.push(pr !== "" && pr !== null ? Number(pr) : null);
       }
-      if (body.verified !== undefined) {
-        updates.push("verified = ?");
-        values.push(Boolean(body.verified));
-      } else if (body.adminStatus === "reviewed") {
-        updates.push("verified = ?");
-        values.push(true);
+      // Check whether approval & client activation should run
+      const requestedApproval =
+        body.action === "approve" ||
+        body.approveAndActivate === true ||
+        (body.verified === true && !reqData.verified && !body.isEditOnly) ||
+        (body.adminStatus === "reviewed" && !reqData.verified && !body.isEditOnly);
+
+      if (!requestedApproval) {
+        if (body.verified !== undefined) {
+          updates.push("verified = ?");
+          values.push(Boolean(body.verified));
+        } else if (body.adminStatus === "reviewed") {
+          updates.push("verified = ?");
+          values.push(true);
+        }
       }
       if (body.submitted_at !== undefined || body.submittedAt !== undefined) {
         const subDate = body.submitted_at || body.submittedAt;
@@ -135,15 +144,8 @@ export async function PATCH(request, { params }) {
         );
       }
 
-      // Check whether approval & school client activation should run
-      const requestedApproval =
-        body.action === "approve" ||
-        body.approveAndActivate === true ||
-        (body.verified === true && !reqData.verified && !body.isEditOnly) ||
-        (body.adminStatus === "reviewed" && !reqData.verified && !body.isEditOnly);
-
       if (requestedApproval) {
-        // Plan: by id, else by name
+        // Plan: by id, else by name (older orders only stored the name)
         let plan = updatedReq.selected_plan_id
           ? await tx.queryOne("SELECT * FROM plans WHERE id = ?", [updatedReq.selected_plan_id])
           : null;
@@ -152,15 +154,12 @@ export async function PATCH(request, { params }) {
         }
 
         if (!plan) {
-          // No plan to activate — keep marked reviewed
-          await tx.execute("UPDATE subscription_requests SET verified = TRUE WHERE id = ?", [id]);
-          updatedReq = await tx.queryOne("SELECT * FROM subscription_requests WHERE id = ?", [id]);
+          // No plan to activate — just mark it reviewed (manual follow-up)
+          updatedReq = await tx.queryOne("UPDATE subscription_requests SET verified = TRUE WHERE id = ? RETURNING *", [id]);
           return { body: { message: "Subscription marked as reviewed (no matching plan found)", subscription: updatedReq } };
         }
 
-        if (plan.plan_type !== "school_erp") {
-          return { status: 400, body: { error: "Only School ERP plans can be activated here" } };
-        }
+        const resolvedClientType = plan.plan_type === "school_erp" ? "school_erp" : "single_teacher";
 
         const domain = cleanDomain(updatedReq.preferred_domain);
         if (!domain || domain === "n/a") {
@@ -173,6 +172,7 @@ export async function PATCH(request, { params }) {
         let clientId;
 
         if (existingClient) {
+          // --- RENEWAL / EXTENSION: carry over the remaining days of the current term ---
           clientId = existingClient.id;
           const activeSub = await tx.queryOne(
             "SELECT * FROM subscriptions WHERE client_id = ? AND is_current LIMIT 1 FOR UPDATE",
@@ -193,8 +193,8 @@ export async function PATCH(request, { params }) {
           const erpSecret = crypto.randomBytes(32).toString("hex");
           await tx.execute(
             `INSERT INTO clients (id, client_name, domain, phone, status, client_type, erp_api_token, erp_secret)
-             VALUES (?, ?, ?, ?, 'active', 'school_erp', ?, ?)`,
-            [clientId, updatedReq.institution_name, domain, updatedReq.phone || null, erpToken, erpSecret]
+             VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
+            [clientId, updatedReq.institution_name, domain, updatedReq.phone || null, resolvedClientType, erpToken, erpSecret]
           );
           await tx.execute(
             `INSERT INTO erp_connections (id, client_id, domain, erp_api_token, connection_status)
@@ -221,8 +221,7 @@ export async function PATCH(request, { params }) {
             `Subscription request ${id} approved`, start, end]
         );
 
-        await tx.execute("UPDATE subscription_requests SET verified = TRUE WHERE id = ?", [id]);
-        updatedReq = await tx.queryOne("SELECT * FROM subscription_requests WHERE id = ?", [id]);
+        updatedReq = await tx.queryOne("UPDATE subscription_requests SET verified = TRUE WHERE id = ? RETURNING *", [id]);
         return { body: { message: "Subscription approved and activated successfully", subscription: updatedReq } };
       }
 

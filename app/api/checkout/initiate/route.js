@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 import { getAiPackages } from "@/lib/ai-database";
 import { cleanDomain, safeRedirectUrl } from "@/lib/safe-redirect";
+import { resolveTrustedClientDomain } from "@/lib/trusted-client";
 
 export async function POST(request) {
   try {
@@ -11,10 +13,11 @@ export async function POST(request) {
     if (!domain || !packageId || !body.redirectUrl) {
       return NextResponse.json({ error: "Missing required parameters (domain, packageId, redirectUrl)" }, { status: 400 });
     }
-    // The customer is only ever sent back to their own domain / this website
-    const redirectUrl = safeRedirectUrl(body.redirectUrl, { domain });
+    const trustedDomain = await resolveTrustedClientDomain(domain);
+    // The customer is only ever sent back to a registered client domain / this website
+    const redirectUrl = safeRedirectUrl(body.redirectUrl, { domain: trustedDomain });
     if (!redirectUrl) {
-      return NextResponse.json({ error: "redirectUrl must be on your own domain" }, { status: 400 });
+      return NextResponse.json({ error: "redirectUrl must be on a registered client domain" }, { status: 400 });
     }
 
     // 1. Fetch packages to verify and get pricing details
@@ -32,7 +35,7 @@ export async function POST(request) {
     // If STRIPE_SECRET_KEY is present in environment, we generate a Stripe session.
     if (process.env.STRIPE_SECRET_KEY) {
       try {
-        const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
         const session = await stripe.checkout.sessions.create({
           payment_method_types: ["card"],
           line_items: [

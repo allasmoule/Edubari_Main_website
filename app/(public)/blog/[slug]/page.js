@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -19,10 +19,33 @@ const BlogDetailPage = () => {
   const { slug } = useParams();
   const router = useRouter();
   
-  const [posts] = useState(SAMPLE_BLOG_POSTS);
-  const isLoading = false;
-  const error = "";
+  const [posts, setPosts] = useState(SAMPLE_BLOG_POSTS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
   const [popup, setPopup] = useState({ open: false, message: "" });
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPosts() {
+      try {
+        const res = await fetch("/api/blog-posts");
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && Array.isArray(data) && data.length > 0) {
+            setPosts(data);
+          }
+        }
+      } catch {
+        if (!cancelled) setError("");
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+    loadPosts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const post = useMemo(
     () => posts.find((p) => p.slug === slug || p.id === slug || p._id === slug),
@@ -77,6 +100,23 @@ const BlogDetailPage = () => {
     let listItems = [];
     let orderedItems = [];
 
+    const renderInline = (text) => {
+      const tokens = String(text || "").split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+      return tokens.map((part, idx) => {
+        if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+          return (
+            <strong key={idx} className="font-semibold text-dark">
+              {part.slice(2, -2)}
+            </strong>
+          );
+        }
+        if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+          return <em key={idx}>{part.slice(1, -1)}</em>;
+        }
+        return part;
+      });
+    };
+
     const flushUnorderedList = () => {
       if (listItems.length > 0) {
         elements.push(
@@ -87,7 +127,7 @@ const BlogDetailPage = () => {
                 className="flex items-start gap-3 text-dark/70 text-[15px] leading-relaxed"
               >
                 <span className="mt-2 h-1.5 w-1.5 rounded-full bg-tertiary shrink-0" />
-                <span dangerouslySetInnerHTML={{ __html: parseInline(item) }} />
+                <span>{renderInline(item)}</span>
               </li>
             ))}
           </ul>,
@@ -108,22 +148,13 @@ const BlogDetailPage = () => {
                 <span className="mt-0.5 h-6 w-6 rounded-lg bg-tertiary/10 text-tertiary flex items-center justify-center text-xs font-bold shrink-0">
                   {i + 1}
                 </span>
-                <span dangerouslySetInnerHTML={{ __html: parseInline(item) }} />
+                <span>{renderInline(item)}</span>
               </li>
             ))}
           </ol>,
         );
         orderedItems = [];
       }
-    };
-
-    const parseInline = (text) => {
-      return text
-        .replace(
-          /\*\*(.*?)\*\*/g,
-          '<strong class="font-semibold text-dark">$1</strong>',
-        )
-        .replace(/\*(.*?)\*/g, "<em>$1</em>");
     };
 
     for (let i = 0; i < lines.length; i++) {
@@ -180,8 +211,9 @@ const BlogDetailPage = () => {
           <p
             key={`p-${i}`}
             className="my-3 text-dark/70 text-[15px] leading-[1.8]"
-            dangerouslySetInnerHTML={{ __html: parseInline(line) }}
-          />,
+          >
+            {renderInline(line)}
+          </p>,
         );
       }
     }

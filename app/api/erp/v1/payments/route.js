@@ -101,8 +101,8 @@ export async function POST(request) {
   if (client.status === "suspended") {
     return NextResponse.json({ error: "This school is suspended. Contact EduBari support." }, { status: 403 });
   }
-  if (!sub || sub.plan_type !== "school_erp") {
-    return NextResponse.json({ error: "No School ERP plan is assigned to this school. Contact EduBari." }, { status: 409 });
+  if (!sub || (sub.plan_type !== "school_erp" && sub.plan_type !== "single_teacher")) {
+    return NextResponse.json({ error: "No active subscription plan is assigned to this domain. Contact EduBari." }, { status: 409 });
   }
   const amount = Number(sub.price) * periods;
   if (!(amount > 0)) {
